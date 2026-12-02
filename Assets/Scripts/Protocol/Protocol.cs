@@ -34,11 +34,13 @@ namespace GameProtocol {
             "bWUuVmVjdG9yMyIyCgxSb29tU25hcHNob3QSIgoHcGxheWVycxgBIAMoCzIR",
             "LmdhbWUuUGxheWVyU3RhdGUiQQoLUGxheWVyRW50ZXISEQoJcGxheWVyX2lk",
             "GAEgASgDEh8KCHBvc2l0aW9uGAIgASgLMg0uZ2FtZS5WZWN0b3IzIiAKC1Bs",
-            "YXllckxlYXZlEhEKCXBsYXllcl9pZBgBIAEoAyKKAQoNU2VydmVyTWVzc2Fn",
-            "ZRImCghzbmFwc2hvdBgBIAEoCzISLmdhbWUuUm9vbVNuYXBzaG90SAASIgoF",
-            "ZW50ZXIYAiABKAsyES5nYW1lLlBsYXllckVudGVySAASIgoFbGVhdmUYAyAB",
-            "KAsyES5nYW1lLlBsYXllckxlYXZlSABCCQoHcGF5bG9hZEIYWgcuLzttYWlu",
-            "qgIMR2FtZVByb3RvY29sYgZwcm90bzM="));
+            "YXllckxlYXZlEhEKCXBsYXllcl9pZBgBIAEoAyI1ChJQb3NpdGlvbkNvcnJl",
+            "Y3Rpb24SHwoIcG9zaXRpb24YASABKAsyDS5nYW1lLlZlY3RvcjMiugEKDVNl",
+            "cnZlck1lc3NhZ2USJgoIc25hcHNob3QYASABKAsyEi5nYW1lLlJvb21TbmFw",
+            "c2hvdEgAEiIKBWVudGVyGAIgASgLMhEuZ2FtZS5QbGF5ZXJFbnRlckgAEiIK",
+            "BWxlYXZlGAMgASgLMhEuZ2FtZS5QbGF5ZXJMZWF2ZUgAEi4KCmNvcnJlY3Rp",
+            "b24YBCABKAsyGC5nYW1lLlBvc2l0aW9uQ29ycmVjdGlvbkgAQgkKB3BheWxv",
+            "YWRCGFoHLi87bWFpbqoCDEdhbWVQcm90b2NvbGIGcHJvdG8z"));
       descriptor = pbr::FileDescriptor.FromGeneratedCode(descriptorData,
           new pbr::FileDescriptor[] { },
           new pbr::GeneratedClrTypeInfo(null, null, new pbr::GeneratedClrTypeInfo[] {
@@ -50,7 +52,8 @@ namespace GameProtocol {
             new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.RoomSnapshot), global::GameProtocol.RoomSnapshot.Parser, new[]{ "Players" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.PlayerEnter), global::GameProtocol.PlayerEnter.Parser, new[]{ "PlayerId", "Position" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.PlayerLeave), global::GameProtocol.PlayerLeave.Parser, new[]{ "PlayerId" }, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.ServerMessage), global::GameProtocol.ServerMessage.Parser, new[]{ "Snapshot", "Enter", "Leave" }, new[]{ "Payload" }, null, null, null)
+            new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.PositionCorrection), global::GameProtocol.PositionCorrection.Parser, new[]{ "Position" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.ServerMessage), global::GameProtocol.ServerMessage.Parser, new[]{ "Snapshot", "Enter", "Leave", "Correction" }, new[]{ "Payload" }, null, null, null)
           }));
     }
     #endregion
@@ -893,7 +896,7 @@ namespace GameProtocol {
 
   /**
    * <summary>
-   *  [이동 동기화] 유니티 -> 서버: "내 위치는 여기예요" (서버는 이 값을 방의 칠판에 적습니다)
+   *  [이동 동기화] 유니티 -> 서버: "내 위치는 여기예요" (서버는 검증한 뒤 방의 칠판에 적습니다)
    * </summary>
    */
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
@@ -2075,8 +2078,225 @@ namespace GameProtocol {
 
   /**
    * <summary>
+   *  [새로 추가] [위치 보정] 서버 -> 특정 한 명의 유니티: "너 위치 이상해! 이 좌표로 돌아가!"
+   * </summary>
+   */
+  [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
+  public sealed partial class PositionCorrection : pb::IMessage<PositionCorrection>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<PositionCorrection> _parser = new pb::MessageParser<PositionCorrection>(() => new PositionCorrection());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<PositionCorrection> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::GameProtocol.ProtocolReflection.Descriptor.MessageTypes[8]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public PositionCorrection() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public PositionCorrection(PositionCorrection other) : this() {
+      position_ = other.position_ != null ? other.position_.Clone() : null;
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public PositionCorrection Clone() {
+      return new PositionCorrection(this);
+    }
+
+    /// <summary>Field number for the "position" field.</summary>
+    public const int PositionFieldNumber = 1;
+    private global::GameProtocol.Vector3 position_;
+    /**
+     * <summary>
+     *  서버가 정상이라고 확인한 마지막 좌표입니다. 유니티는 내 캐릭터를 이 좌표로 강제 이동시킵니다.
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::GameProtocol.Vector3 Position {
+      get { return position_; }
+      set {
+        position_ = value;
+      }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as PositionCorrection);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(PositionCorrection other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      if (!object.Equals(Position, other.Position)) return false;
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (position_ != null) hash ^= Position.GetHashCode();
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (position_ != null) {
+        output.WriteRawTag(10);
+        output.WriteMessage(Position);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (position_ != null) {
+        output.WriteRawTag(10);
+        output.WriteMessage(Position);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (position_ != null) {
+        size += 1 + pb::CodedOutputStream.ComputeMessageSize(Position);
+      }
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(PositionCorrection other) {
+      if (other == null) {
+        return;
+      }
+      if (other.position_ != null) {
+        if (position_ == null) {
+          Position = new global::GameProtocol.Vector3();
+        }
+        Position.MergeFrom(other.Position);
+      }
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+          case 10: {
+            if (position_ == null) {
+              Position = new global::GameProtocol.Vector3();
+            }
+            input.ReadMessage(Position);
+            break;
+          }
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+          case 10: {
+            if (position_ == null) {
+              Position = new global::GameProtocol.Vector3();
+            }
+            input.ReadMessage(Position);
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
+  /**
+   * <summary>
    *  [서버 패킷 포장지] 서버 -> 유니티로 가는 모든 패킷은 이 포장지에 담깁니다.
-   *  oneof = "아래 3가지 중 딱 하나만 들어 있다"는 뜻입니다. 유니티는 무엇이 들어 있는지 보고 처리합니다.
+   *  oneof = "아래 4가지 중 딱 하나만 들어 있다"는 뜻입니다. 유니티는 무엇이 들어 있는지 보고 처리합니다.
    * </summary>
    */
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
@@ -2094,7 +2314,7 @@ namespace GameProtocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::GameProtocol.ProtocolReflection.Descriptor.MessageTypes[8]; }
+      get { return global::GameProtocol.ProtocolReflection.Descriptor.MessageTypes[9]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -2123,6 +2343,9 @@ namespace GameProtocol {
           break;
         case PayloadOneofCase.Leave:
           Leave = other.Leave.Clone();
+          break;
+        case PayloadOneofCase.Correction:
+          Correction = other.Correction.Clone();
           break;
       }
 
@@ -2186,6 +2409,23 @@ namespace GameProtocol {
       }
     }
 
+    /// <summary>Field number for the "correction" field.</summary>
+    public const int CorrectionFieldNumber = 4;
+    /**
+     * <summary>
+     *  [새로 추가] 위치 강제 보정 명령입니다. (치트가 의심되는 본인에게만 보냅니다)
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::GameProtocol.PositionCorrection Correction {
+      get { return payloadCase_ == PayloadOneofCase.Correction ? (global::GameProtocol.PositionCorrection) payload_ : null; }
+      set {
+        payload_ = value;
+        payloadCase_ = value == null ? PayloadOneofCase.None : PayloadOneofCase.Correction;
+      }
+    }
+
     private object payload_;
     /// <summary>Enum of possible cases for the "payload" oneof.</summary>
     public enum PayloadOneofCase {
@@ -2193,6 +2433,7 @@ namespace GameProtocol {
       Snapshot = 1,
       Enter = 2,
       Leave = 3,
+      Correction = 4,
     }
     private PayloadOneofCase payloadCase_ = PayloadOneofCase.None;
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -2226,6 +2467,7 @@ namespace GameProtocol {
       if (!object.Equals(Snapshot, other.Snapshot)) return false;
       if (!object.Equals(Enter, other.Enter)) return false;
       if (!object.Equals(Leave, other.Leave)) return false;
+      if (!object.Equals(Correction, other.Correction)) return false;
       if (PayloadCase != other.PayloadCase) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
@@ -2237,6 +2479,7 @@ namespace GameProtocol {
       if (payloadCase_ == PayloadOneofCase.Snapshot) hash ^= Snapshot.GetHashCode();
       if (payloadCase_ == PayloadOneofCase.Enter) hash ^= Enter.GetHashCode();
       if (payloadCase_ == PayloadOneofCase.Leave) hash ^= Leave.GetHashCode();
+      if (payloadCase_ == PayloadOneofCase.Correction) hash ^= Correction.GetHashCode();
       hash ^= (int) payloadCase_;
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
@@ -2268,6 +2511,10 @@ namespace GameProtocol {
         output.WriteRawTag(26);
         output.WriteMessage(Leave);
       }
+      if (payloadCase_ == PayloadOneofCase.Correction) {
+        output.WriteRawTag(34);
+        output.WriteMessage(Correction);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
       }
@@ -2290,6 +2537,10 @@ namespace GameProtocol {
         output.WriteRawTag(26);
         output.WriteMessage(Leave);
       }
+      if (payloadCase_ == PayloadOneofCase.Correction) {
+        output.WriteRawTag(34);
+        output.WriteMessage(Correction);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
       }
@@ -2308,6 +2559,9 @@ namespace GameProtocol {
       }
       if (payloadCase_ == PayloadOneofCase.Leave) {
         size += 1 + pb::CodedOutputStream.ComputeMessageSize(Leave);
+      }
+      if (payloadCase_ == PayloadOneofCase.Correction) {
+        size += 1 + pb::CodedOutputStream.ComputeMessageSize(Correction);
       }
       if (_unknownFields != null) {
         size += _unknownFields.CalculateSize();
@@ -2339,6 +2593,12 @@ namespace GameProtocol {
             Leave = new global::GameProtocol.PlayerLeave();
           }
           Leave.MergeFrom(other.Leave);
+          break;
+        case PayloadOneofCase.Correction:
+          if (Correction == null) {
+            Correction = new global::GameProtocol.PositionCorrection();
+          }
+          Correction.MergeFrom(other.Correction);
           break;
       }
 
@@ -2388,6 +2648,15 @@ namespace GameProtocol {
             Leave = subBuilder;
             break;
           }
+          case 34: {
+            global::GameProtocol.PositionCorrection subBuilder = new global::GameProtocol.PositionCorrection();
+            if (payloadCase_ == PayloadOneofCase.Correction) {
+              subBuilder.MergeFrom(Correction);
+            }
+            input.ReadMessage(subBuilder);
+            Correction = subBuilder;
+            break;
+          }
         }
       }
     #endif
@@ -2432,6 +2701,15 @@ namespace GameProtocol {
             }
             input.ReadMessage(subBuilder);
             Leave = subBuilder;
+            break;
+          }
+          case 34: {
+            global::GameProtocol.PositionCorrection subBuilder = new global::GameProtocol.PositionCorrection();
+            if (payloadCase_ == PayloadOneofCase.Correction) {
+              subBuilder.MergeFrom(Correction);
+            }
+            input.ReadMessage(subBuilder);
+            Correction = subBuilder;
             break;
           }
         }
