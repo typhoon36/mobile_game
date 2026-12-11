@@ -29,18 +29,21 @@ namespace GameProtocol {
             "CBIRCglwbGF5ZXJfaWQYAiABKAMSDwoHbWVzc2FnZRgDIAEoCRIVCg1zZXNz",
             "aW9uX3Rva2VuGAQgASgJIioKB1ZlY3RvcjMSCQoBeBgBIAEoAhIJCgF5GAIg",
             "ASgCEgkKAXoYAyABKAIiPgoITW92ZVN5bmMSEQoJcGxheWVyX2lkGAEgASgD",
-            "Eh8KCHBvc2l0aW9uGAIgASgLMg0uZ2FtZS5WZWN0b3IzIkEKC1BsYXllclN0",
-            "YXRlEhEKCXBsYXllcl9pZBgBIAEoAxIfCghwb3NpdGlvbhgCIAEoCzINLmdh",
-            "bWUuVmVjdG9yMyIyCgxSb29tU25hcHNob3QSIgoHcGxheWVycxgBIAMoCzIR",
-            "LmdhbWUuUGxheWVyU3RhdGUiQQoLUGxheWVyRW50ZXISEQoJcGxheWVyX2lk",
-            "GAEgASgDEh8KCHBvc2l0aW9uGAIgASgLMg0uZ2FtZS5WZWN0b3IzIiAKC1Bs",
-            "YXllckxlYXZlEhEKCXBsYXllcl9pZBgBIAEoAyI1ChJQb3NpdGlvbkNvcnJl",
-            "Y3Rpb24SHwoIcG9zaXRpb24YASABKAsyDS5nYW1lLlZlY3RvcjMiugEKDVNl",
-            "cnZlck1lc3NhZ2USJgoIc25hcHNob3QYASABKAsyEi5nYW1lLlJvb21TbmFw",
-            "c2hvdEgAEiIKBWVudGVyGAIgASgLMhEuZ2FtZS5QbGF5ZXJFbnRlckgAEiIK",
-            "BWxlYXZlGAMgASgLMhEuZ2FtZS5QbGF5ZXJMZWF2ZUgAEi4KCmNvcnJlY3Rp",
-            "b24YBCABKAsyGC5nYW1lLlBvc2l0aW9uQ29ycmVjdGlvbkgAQgkKB3BheWxv",
-            "YWRCGFoHLi87bWFpbqoCDEdhbWVQcm90b2NvbGIGcHJvdG8z"));
+            "Eh8KCHBvc2l0aW9uGAIgASgLMg0uZ2FtZS5WZWN0b3IzIkQKC1BsYXllcklu",
+            "cHV0Eg8KB2lucHV0X3gYASABKAISDwoHaW5wdXRfehgCIAEoAhITCgtzZXF1",
+            "ZW5jZV9pZBgDIAEoDSJdCgtQbGF5ZXJTdGF0ZRIRCglwbGF5ZXJfaWQYASAB",
+            "KAMSHwoIcG9zaXRpb24YAiABKAsyDS5nYW1lLlZlY3RvcjMSGgoSbGFzdF9w",
+            "cm9jZXNzZWRfc2VxGAMgASgNIkcKDFJvb21TbmFwc2hvdBIiCgdwbGF5ZXJz",
+            "GAEgAygLMhEuZ2FtZS5QbGF5ZXJTdGF0ZRITCgtzZXJ2ZXJfdGljaxgCIAEo",
+            "DSJBCgtQbGF5ZXJFbnRlchIRCglwbGF5ZXJfaWQYASABKAMSHwoIcG9zaXRp",
+            "b24YAiABKAsyDS5nYW1lLlZlY3RvcjMiIAoLUGxheWVyTGVhdmUSEQoJcGxh",
+            "eWVyX2lkGAEgASgDIjUKElBvc2l0aW9uQ29ycmVjdGlvbhIfCghwb3NpdGlv",
+            "bhgBIAEoCzINLmdhbWUuVmVjdG9yMyK6AQoNU2VydmVyTWVzc2FnZRImCghz",
+            "bmFwc2hvdBgBIAEoCzISLmdhbWUuUm9vbVNuYXBzaG90SAASIgoFZW50ZXIY",
+            "AiABKAsyES5nYW1lLlBsYXllckVudGVySAASIgoFbGVhdmUYAyABKAsyES5n",
+            "YW1lLlBsYXllckxlYXZlSAASLgoKY29ycmVjdGlvbhgEIAEoCzIYLmdhbWUu",
+            "UG9zaXRpb25Db3JyZWN0aW9uSABCCQoHcGF5bG9hZEIYWgcuLzttYWluqgIM",
+            "R2FtZVByb3RvY29sYgZwcm90bzM="));
       descriptor = pbr::FileDescriptor.FromGeneratedCode(descriptorData,
           new pbr::FileDescriptor[] { },
           new pbr::GeneratedClrTypeInfo(null, null, new pbr::GeneratedClrTypeInfo[] {
@@ -48,8 +51,9 @@ namespace GameProtocol {
             new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.LoginResponse), global::GameProtocol.LoginResponse.Parser, new[]{ "Success", "PlayerId", "Message", "SessionToken" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.Vector3), global::GameProtocol.Vector3.Parser, new[]{ "X", "Y", "Z" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.MoveSync), global::GameProtocol.MoveSync.Parser, new[]{ "PlayerId", "Position" }, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.PlayerState), global::GameProtocol.PlayerState.Parser, new[]{ "PlayerId", "Position" }, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.RoomSnapshot), global::GameProtocol.RoomSnapshot.Parser, new[]{ "Players" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.PlayerInput), global::GameProtocol.PlayerInput.Parser, new[]{ "InputX", "InputZ", "SequenceId" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.PlayerState), global::GameProtocol.PlayerState.Parser, new[]{ "PlayerId", "Position", "LastProcessedSeq" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.RoomSnapshot), global::GameProtocol.RoomSnapshot.Parser, new[]{ "Players", "ServerTick" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.PlayerEnter), global::GameProtocol.PlayerEnter.Parser, new[]{ "PlayerId", "Position" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.PlayerLeave), global::GameProtocol.PlayerLeave.Parser, new[]{ "PlayerId" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.PositionCorrection), global::GameProtocol.PositionCorrection.Parser, new[]{ "Position" }, null, null, null, null),
@@ -896,7 +900,7 @@ namespace GameProtocol {
 
   /**
    * <summary>
-   *  [이동 동기화] 유니티 -> 서버: "내 위치는 여기예요" (서버는 검증한 뒤 방의 칠판에 적습니다)
+   *  [이동 동기화] (구버전, 8단계부터 서버가 사용하지 않습니다) 기존 클라이언트 호환을 위해 남겨 둡니다.
    * </summary>
    */
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
@@ -950,7 +954,7 @@ namespace GameProtocol {
     private long playerId_;
     /**
      * <summary>
-     *  움직인 캐릭터의 플레이어 번호입니다. (서버는 이 값을 믿지 않고 토큰으로 확인한 번호를 씁니다)
+     *  움직인 캐릭터의 플레이어 번호입니다.
      * </summary>
      */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -1155,6 +1159,298 @@ namespace GameProtocol {
 
   /**
    * <summary>
+   *  [새로 추가] [플레이어 입력] 유니티 -> 서버: "나는 지금 이 방향 키를 누르고 있어요" (좌표가 아니라 입력만 보냅니다)
+   * </summary>
+   */
+  [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
+  public sealed partial class PlayerInput : pb::IMessage<PlayerInput>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<PlayerInput> _parser = new pb::MessageParser<PlayerInput>(() => new PlayerInput());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<PlayerInput> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::GameProtocol.ProtocolReflection.Descriptor.MessageTypes[4]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public PlayerInput() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public PlayerInput(PlayerInput other) : this() {
+      inputX_ = other.inputX_;
+      inputZ_ = other.inputZ_;
+      sequenceId_ = other.sequenceId_;
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public PlayerInput Clone() {
+      return new PlayerInput(this);
+    }
+
+    /// <summary>Field number for the "input_x" field.</summary>
+    public const int InputXFieldNumber = 1;
+    private float inputX_;
+    /**
+     * <summary>
+     *  좌우 입력입니다. -1(왼쪽) ~ 1(오른쪽). 서버가 크기를 1 이하로 정규화하므로 더 큰 값을 보내도 소용없습니다.
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public float InputX {
+      get { return inputX_; }
+      set {
+        inputX_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "input_z" field.</summary>
+    public const int InputZFieldNumber = 2;
+    private float inputZ_;
+    /**
+     * <summary>
+     *  앞뒤 입력입니다. -1(뒤) ~ 1(앞). 마찬가지로 서버가 정규화합니다.
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public float InputZ {
+      get { return inputZ_; }
+      set {
+        inputZ_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "sequence_id" field.</summary>
+    public const int SequenceIdFieldNumber = 3;
+    private uint sequenceId_;
+    /**
+     * <summary>
+     *  입력 순서 번호입니다. 1부터 시작해서 입력을 보낼 때마다 1씩 올립니다. (클라이언트 예측/재조정용)
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint SequenceId {
+      get { return sequenceId_; }
+      set {
+        sequenceId_ = value;
+      }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as PlayerInput);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(PlayerInput other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      if (!pbc::ProtobufEqualityComparers.BitwiseSingleEqualityComparer.Equals(InputX, other.InputX)) return false;
+      if (!pbc::ProtobufEqualityComparers.BitwiseSingleEqualityComparer.Equals(InputZ, other.InputZ)) return false;
+      if (SequenceId != other.SequenceId) return false;
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (InputX != 0F) hash ^= pbc::ProtobufEqualityComparers.BitwiseSingleEqualityComparer.GetHashCode(InputX);
+      if (InputZ != 0F) hash ^= pbc::ProtobufEqualityComparers.BitwiseSingleEqualityComparer.GetHashCode(InputZ);
+      if (SequenceId != 0) hash ^= SequenceId.GetHashCode();
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (InputX != 0F) {
+        output.WriteRawTag(13);
+        output.WriteFloat(InputX);
+      }
+      if (InputZ != 0F) {
+        output.WriteRawTag(21);
+        output.WriteFloat(InputZ);
+      }
+      if (SequenceId != 0) {
+        output.WriteRawTag(24);
+        output.WriteUInt32(SequenceId);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (InputX != 0F) {
+        output.WriteRawTag(13);
+        output.WriteFloat(InputX);
+      }
+      if (InputZ != 0F) {
+        output.WriteRawTag(21);
+        output.WriteFloat(InputZ);
+      }
+      if (SequenceId != 0) {
+        output.WriteRawTag(24);
+        output.WriteUInt32(SequenceId);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (InputX != 0F) {
+        size += 1 + 4;
+      }
+      if (InputZ != 0F) {
+        size += 1 + 4;
+      }
+      if (SequenceId != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(SequenceId);
+      }
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(PlayerInput other) {
+      if (other == null) {
+        return;
+      }
+      if (other.InputX != 0F) {
+        InputX = other.InputX;
+      }
+      if (other.InputZ != 0F) {
+        InputZ = other.InputZ;
+      }
+      if (other.SequenceId != 0) {
+        SequenceId = other.SequenceId;
+      }
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+          case 13: {
+            InputX = input.ReadFloat();
+            break;
+          }
+          case 21: {
+            InputZ = input.ReadFloat();
+            break;
+          }
+          case 24: {
+            SequenceId = input.ReadUInt32();
+            break;
+          }
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+          case 13: {
+            InputX = input.ReadFloat();
+            break;
+          }
+          case 21: {
+            InputZ = input.ReadFloat();
+            break;
+          }
+          case 24: {
+            SequenceId = input.ReadUInt32();
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
+  /**
+   * <summary>
    *  [플레이어 상태] 한 명의 플레이어 번호와 최신 위치를 묶은 양식입니다. (스냅샷 안에 여러 개 들어갑니다)
    * </summary>
    */
@@ -1173,7 +1469,7 @@ namespace GameProtocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::GameProtocol.ProtocolReflection.Descriptor.MessageTypes[4]; }
+      get { return global::GameProtocol.ProtocolReflection.Descriptor.MessageTypes[5]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -1195,6 +1491,7 @@ namespace GameProtocol {
     public PlayerState(PlayerState other) : this() {
       playerId_ = other.playerId_;
       position_ = other.position_ != null ? other.position_.Clone() : null;
+      lastProcessedSeq_ = other.lastProcessedSeq_;
       _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
     }
 
@@ -1226,7 +1523,7 @@ namespace GameProtocol {
     private global::GameProtocol.Vector3 position_;
     /**
      * <summary>
-     *  이 플레이어의 가장 최근 위치입니다.
+     *  이 플레이어의 가장 최근 위치입니다. (서버가 직접 계산한 값입니다)
      * </summary>
      */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -1235,6 +1532,23 @@ namespace GameProtocol {
       get { return position_; }
       set {
         position_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "last_processed_seq" field.</summary>
+    public const int LastProcessedSeqFieldNumber = 3;
+    private uint lastProcessedSeq_;
+    /**
+     * <summary>
+     *  [새로 추가] 서버가 이 플레이어의 입력 중 "마지막으로 실제 반영한" 입력 순서 번호입니다.
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint LastProcessedSeq {
+      get { return lastProcessedSeq_; }
+      set {
+        lastProcessedSeq_ = value;
       }
     }
 
@@ -1255,6 +1569,7 @@ namespace GameProtocol {
       }
       if (PlayerId != other.PlayerId) return false;
       if (!object.Equals(Position, other.Position)) return false;
+      if (LastProcessedSeq != other.LastProcessedSeq) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
 
@@ -1264,6 +1579,7 @@ namespace GameProtocol {
       int hash = 1;
       if (PlayerId != 0L) hash ^= PlayerId.GetHashCode();
       if (position_ != null) hash ^= Position.GetHashCode();
+      if (LastProcessedSeq != 0) hash ^= LastProcessedSeq.GetHashCode();
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
       }
@@ -1290,6 +1606,10 @@ namespace GameProtocol {
         output.WriteRawTag(18);
         output.WriteMessage(Position);
       }
+      if (LastProcessedSeq != 0) {
+        output.WriteRawTag(24);
+        output.WriteUInt32(LastProcessedSeq);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
       }
@@ -1308,6 +1628,10 @@ namespace GameProtocol {
         output.WriteRawTag(18);
         output.WriteMessage(Position);
       }
+      if (LastProcessedSeq != 0) {
+        output.WriteRawTag(24);
+        output.WriteUInt32(LastProcessedSeq);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
       }
@@ -1323,6 +1647,9 @@ namespace GameProtocol {
       }
       if (position_ != null) {
         size += 1 + pb::CodedOutputStream.ComputeMessageSize(Position);
+      }
+      if (LastProcessedSeq != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(LastProcessedSeq);
       }
       if (_unknownFields != null) {
         size += _unknownFields.CalculateSize();
@@ -1344,6 +1671,9 @@ namespace GameProtocol {
           Position = new global::GameProtocol.Vector3();
         }
         Position.MergeFrom(other.Position);
+      }
+      if (other.LastProcessedSeq != 0) {
+        LastProcessedSeq = other.LastProcessedSeq;
       }
       _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
     }
@@ -1375,6 +1705,10 @@ namespace GameProtocol {
             input.ReadMessage(Position);
             break;
           }
+          case 24: {
+            LastProcessedSeq = input.ReadUInt32();
+            break;
+          }
         }
       }
     #endif
@@ -1403,6 +1737,10 @@ namespace GameProtocol {
               Position = new global::GameProtocol.Vector3();
             }
             input.ReadMessage(Position);
+            break;
+          }
+          case 24: {
+            LastProcessedSeq = input.ReadUInt32();
             break;
           }
         }
@@ -1432,7 +1770,7 @@ namespace GameProtocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::GameProtocol.ProtocolReflection.Descriptor.MessageTypes[5]; }
+      get { return global::GameProtocol.ProtocolReflection.Descriptor.MessageTypes[6]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -1453,6 +1791,7 @@ namespace GameProtocol {
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public RoomSnapshot(RoomSnapshot other) : this() {
       players_ = other.players_.Clone();
+      serverTick_ = other.serverTick_;
       _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
     }
 
@@ -1478,6 +1817,23 @@ namespace GameProtocol {
       get { return players_; }
     }
 
+    /// <summary>Field number for the "server_tick" field.</summary>
+    public const int ServerTickFieldNumber = 2;
+    private uint serverTick_;
+    /**
+     * <summary>
+     *  [새로 추가] 이 스냅샷이 만들어진 서버 틱 번호입니다. (방이 만들어진 뒤 흐른 틱 횟수)
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint ServerTick {
+      get { return serverTick_; }
+      set {
+        serverTick_ = value;
+      }
+    }
+
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public override bool Equals(object other) {
@@ -1494,6 +1850,7 @@ namespace GameProtocol {
         return true;
       }
       if(!players_.Equals(other.players_)) return false;
+      if (ServerTick != other.ServerTick) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
 
@@ -1502,6 +1859,7 @@ namespace GameProtocol {
     public override int GetHashCode() {
       int hash = 1;
       hash ^= players_.GetHashCode();
+      if (ServerTick != 0) hash ^= ServerTick.GetHashCode();
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
       }
@@ -1521,6 +1879,10 @@ namespace GameProtocol {
       output.WriteRawMessage(this);
     #else
       players_.WriteTo(output, _repeated_players_codec);
+      if (ServerTick != 0) {
+        output.WriteRawTag(16);
+        output.WriteUInt32(ServerTick);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
       }
@@ -1532,6 +1894,10 @@ namespace GameProtocol {
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
       players_.WriteTo(ref output, _repeated_players_codec);
+      if (ServerTick != 0) {
+        output.WriteRawTag(16);
+        output.WriteUInt32(ServerTick);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
       }
@@ -1543,6 +1909,9 @@ namespace GameProtocol {
     public int CalculateSize() {
       int size = 0;
       size += players_.CalculateSize(_repeated_players_codec);
+      if (ServerTick != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(ServerTick);
+      }
       if (_unknownFields != null) {
         size += _unknownFields.CalculateSize();
       }
@@ -1556,6 +1925,9 @@ namespace GameProtocol {
         return;
       }
       players_.Add(other.players_);
+      if (other.ServerTick != 0) {
+        ServerTick = other.ServerTick;
+      }
       _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
     }
 
@@ -1579,6 +1951,10 @@ namespace GameProtocol {
             players_.AddEntriesFrom(input, _repeated_players_codec);
             break;
           }
+          case 16: {
+            ServerTick = input.ReadUInt32();
+            break;
+          }
         }
       }
     #endif
@@ -1600,6 +1976,10 @@ namespace GameProtocol {
             break;
           case 10: {
             players_.AddEntriesFrom(ref input, _repeated_players_codec);
+            break;
+          }
+          case 16: {
+            ServerTick = input.ReadUInt32();
             break;
           }
         }
@@ -1629,7 +2009,7 @@ namespace GameProtocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::GameProtocol.ProtocolReflection.Descriptor.MessageTypes[6]; }
+      get { return global::GameProtocol.ProtocolReflection.Descriptor.MessageTypes[7]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -1682,7 +2062,7 @@ namespace GameProtocol {
     private global::GameProtocol.Vector3 position_;
     /**
      * <summary>
-     *  입장 시점의 위치입니다.
+     *  입장 시점의 위치입니다. (서버가 정한 스폰 위치입니다)
      * </summary>
      */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -1888,7 +2268,7 @@ namespace GameProtocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::GameProtocol.ProtocolReflection.Descriptor.MessageTypes[7]; }
+      get { return global::GameProtocol.ProtocolReflection.Descriptor.MessageTypes[8]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -2078,7 +2458,7 @@ namespace GameProtocol {
 
   /**
    * <summary>
-   *  [새로 추가] [위치 보정] 서버 -> 특정 한 명의 유니티: "너 위치 이상해! 이 좌표로 돌아가!"
+   *  [위치 보정] (8단계부터 서버가 사용하지 않습니다) 기존 클라이언트 호환을 위해 남겨 둡니다.
    * </summary>
    */
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
@@ -2096,7 +2476,7 @@ namespace GameProtocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::GameProtocol.ProtocolReflection.Descriptor.MessageTypes[8]; }
+      get { return global::GameProtocol.ProtocolReflection.Descriptor.MessageTypes[9]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -2131,7 +2511,7 @@ namespace GameProtocol {
     private global::GameProtocol.Vector3 position_;
     /**
      * <summary>
-     *  서버가 정상이라고 확인한 마지막 좌표입니다. 유니티는 내 캐릭터를 이 좌표로 강제 이동시킵니다.
+     *  서버가 정상이라고 확인한 마지막 좌표입니다.
      * </summary>
      */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -2314,7 +2694,7 @@ namespace GameProtocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::GameProtocol.ProtocolReflection.Descriptor.MessageTypes[9]; }
+      get { return global::GameProtocol.ProtocolReflection.Descriptor.MessageTypes[10]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -2413,7 +2793,7 @@ namespace GameProtocol {
     public const int CorrectionFieldNumber = 4;
     /**
      * <summary>
-     *  [새로 추가] 위치 강제 보정 명령입니다. (치트가 의심되는 본인에게만 보냅니다)
+     *  위치 강제 보정 명령입니다. (구버전 호환용, 현재 서버는 보내지 않습니다)
      * </summary>
      */
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
