@@ -52,22 +52,33 @@ public class NetworkManager : MonoBehaviour
     [SerializeField] private bool allowSelfSignedInEditor = true;
 
     // ===== 내 캐릭터 설정 =====
-    [Header("내 캐릭터 (안티치트 테스트를 위해 꼭 연결하세요)")]
-    // 좌표를 서버로 보낼 내 캐릭터의 위치 정보(Transform)입니다. 씬의 캐릭터를 끌어다 놓으세요.
+    [Header("내 캐릭터 (반드시 연결하세요. 접속하면 서버가 정한 스폰 위치로 이동합니다)")]
+    // 내 캐릭터의 Transform 입니다. 씬의 캐릭터(Cube 등)를 끌어다 놓으세요. (CharacterController 가 붙어 있으면 위치 대입이 무시될 수 있습니다)
     [SerializeField] private Transform myCharacter;
-    // 방향키/WASD로 캐릭터를 움직일 때의 속도입니다. (1초에 몇 칸 움직일지) 서버 허용 속도(7)보다 낮아야 합니다.
+    // 내 캐릭터의 이동 속도(칸/초)입니다. 서버 main.go 의 serverMoveSpeed(5.0) 와 "반드시 같아야" 합니다.
     [SerializeField] private float moveSpeed = 5f;
-    // 캐릭터가 움직이는 동안 서버로 좌표를 보내는 간격(초)입니다. 0.1 이면 1초에 10번 보냅니다.
+    // 키를 누르고 있는 동안 입력을 서버로 다시 보내는 간격(초)입니다. 0.1 이면 1초에 10번입니다. (서버는 0.5초 동안 입력이 없으면 정지로 간주합니다)
     [SerializeField] private float sendInterval = 0.1f;
+    // 맵 경계입니다. 서버 main.go 의 mapLimit(100) 과 같아야 합니다.
+    [SerializeField] private float mapLimit = 100f;
+
+    // ===== 서버 재조정(Reconciliation) 설정 =====
+    [Header("서버 재조정 설정")]
+    // 서버 위치가 내 예측 경로에서 이만큼(칸) 넘게 벗어나면 "예측이 틀렸다"고 보고 재조정합니다. 너무 작으면 떨리고, 너무 크면 보정이 늦습니다.
+    [SerializeField] private float reconcileTolerance = 0.5f;
+    // 오차가 이만큼(칸) 넘게 크면 부드럽게 맞추지 않고 즉시 서버 위치로 이동합니다.
+    [SerializeField] private float hardSnapDistance = 3f;
+    // 재조정으로 생긴 화면상의 어긋남이 줄어드는 속도입니다. 클수록 빨리 사라집니다.
+    [SerializeField] private float offsetDecay = 12f;
+    // 서버는 틱 단위로 움직이므로 생기는 시간 오차(초)를 허용해 주는 여유분입니다. 서버 tickInterval(0.05초)의 2배 정도가 적당합니다.
+    [SerializeField] private float tickSlack = 0.1f;
 
     // ===== 안티치트 테스트 설정 =====
     [Header("안티치트 테스트용 (출시 빌드에서는 반드시 끄세요)")]
-    // 체크하면 Space(순간이동 치트)와 Left Shift(3배속 스피드핵) 테스트 키가 활성화됩니다.
+    // 체크하면 Left Shift 를 누른 채 이동할 때 입력값을 크게 부풀려 보냅니다. (서버가 정규화하므로 속도가 변하지 않아야 정상입니다)
     [SerializeField] private bool enableCheatTestKeys = true;
-    // Left Shift 를 누르고 있을 때 이동 속도에 곱해지는 배율입니다. (스피드핵 흉내)
+    // Left Shift 를 누를 때 입력값에 곱해지는 배율입니다. (스피드핵 흉내)
     [SerializeField] private float speedHackMultiplier = 3f;
-    // Space 를 눌렀을 때 순간이동하는 거리입니다. (순간이동 치트 흉내)
-    [SerializeField] private float teleportCheatDistance = 50f;
 
     // ===== 상대 캐릭터 설정 =====
     [Header("상대 캐릭터")]
@@ -108,7 +119,7 @@ public class NetworkManager : MonoBehaviour
     public event Action<long> OnOtherPlayerEntered;
     // 다른 플레이어가 완전히 나가서 캐릭터가 삭제되었을 때 알려 주는 신호입니다. (플레이어 번호)
     public event Action<long> OnOtherPlayerLeft;
-    // [안티치트] 서버가 내 위치를 강제로 보정했을 때 알려 주는 신호입니다. (보정된 좌표)
+    // 서버가 내 위치를 강제로 보정했을 때 알려 주는 신호입니다. (구버전 호환용, 현재 서버는 보내지 않습니다)
     public event Action<Vector3> OnPositionCorrected;
     // 연결이 끊겨서 재접속을 시작할 때 알려 주는 신호입니다. ("재접속 중..." 표시에 쓰세요)
     public event Action OnReconnecting;
@@ -116,6 +127,16 @@ public class NetworkManager : MonoBehaviour
     public event Action OnConnected;
     // 재접속을 모두 실패해서 포기했을 때 알려 주는 신호입니다. ("연결 실패 팝업"에 쓰세요)
     public event Action OnConnectionFailed;
+
+    // ===== 입력 기록(큐) 한 칸의 양식 =====
+    // "내가 이 번호의 입력을 이 방향으로 이만큼 유지했다"는 기록 1개입니다.
+    private sealed class InputRecord
+    {
+        public uint seq;          // 이 입력의 순서 번호입니다. (서버로 보낸 sequence_id 와 같습니다)
+        public Vector2 dir;       // 이 입력의 방향입니다. (x = 좌우, y = 앞뒤, 정규화된 값)
+        public Vector3 startPos;  // 이 입력을 보낸 순간 내 "예측 위치"입니다. (이 구간의 출발점)
+        public float duration;    // 이 방향을 유지한 시간(초)입니다. 다음 입력을 보내기 전까지 계속 늘어납니다.
+    }
 
     // ===== 내부에서 쓰는 변수 =====
     // 이 기기를 서버에 알려 주는 ID입니다. 재로그인 때도 같은 ID를 써야 같은 플레이어로 인식되어 한 번 만든 뒤 보관합니다.
@@ -132,12 +153,29 @@ public class NetworkManager : MonoBehaviour
     private volatile bool socketClosedFlag = false;
     // [보안] 서버가 "토큰이 없거나 틀리거나 만료됐다(401)"고 거절했는지 나타내는 표시입니다.
     private volatile bool authFailed = false;
-    // "연결이 막 열렸으니 내 현재 위치를 서버에 알려야 한다"는 표시입니다. (처음 접속/재접속 직후 한 번 보냅니다)
-    private volatile bool needSendInitialPosition = false;
+    // "연결이 막 열렸으니 예측 상태를 초기화해야 한다"는 표시입니다. (실제 초기화는 메인 스레드인 Update 에서 합니다)
+    private volatile bool connectionJustOpened = false;
     // 게임을 끝내는 중인지 나타내는 표시입니다. 이때는 재접속을 하면 안 됩니다.
     private bool isQuitting = false;
-    // 마지막으로 이동 패킷을 보낸 시각입니다. (너무 자주 보내지 않기 위한 용도)
-    private float lastSendTime = 0f;
+
+    // [서버 권위] 서버가 정해 준 내 시작 위치를 첫 스냅샷으로 받아서 적용했는지 나타냅니다. false 인 동안에는 입력을 보내지 않습니다.
+    private bool hasSpawn = false;
+    // [서버 권위] "다음 스냅샷에서 내 위치를 서버 값으로 맞춰야 한다"는 표시입니다. (접속/재접속 직후에 켜집니다)
+    private bool needSnapToServer = true;
+    // [예측] 내 캐릭터의 "논리적" 위치입니다. 입력을 즉시 반영해서 계산하며, 서버 재조정이 이 값을 고칩니다.
+    private Vector3 predictedPos = Vector3.zero;
+    // [예측] 재조정 때 생긴 화면상의 어긋남입니다. 화면 위치 = 논리 위치 + 이 값이며, 시간이 지나면 0 으로 줄어듭니다. (순간이동처럼 보이는 것을 막음)
+    private Vector3 visualOffset = Vector3.zero;
+    // [예측] 서버로 보낸 입력들의 기록(큐)입니다. 서버가 처리했다고 확인해 준 옛 기록은 지웁니다.
+    private readonly List<InputRecord> history = new List<InputRecord>();
+    // [예측] 기록이 무한정 쌓이지 않도록 정한 최대 개수입니다.
+    private const int maxHistory = 512;
+    // 다음에 보낼 입력 순서 번호입니다. 1부터 시작합니다. (0 은 서버가 무시합니다)
+    private uint nextSeq = 1;
+    // 마지막으로 서버에 보낸 입력 방향입니다. (방향이 바뀌었는지, 멈췄는지 판단하는 용도)
+    private Vector2 lastSentDir = Vector2.zero;
+    // 다음 입력을 정기적으로 다시 보낼 시각입니다. (키를 누르고 있는 동안 0.1초마다)
+    private float nextSendTime = 0f;
 
     // 화면에 만들어 둔 상대 캐릭터 목록입니다. (플레이어 번호 -> 캐릭터 오브젝트)
     private readonly Dictionary<long, GameObject> otherPlayers = new Dictionary<long, GameObject>();
@@ -184,13 +222,25 @@ public class NetworkManager : MonoBehaviour
     // ===== Update: 매 프레임(화면이 갱신될 때마다) 실행됩니다 =====
     private void Update()
     {
+        // 이번 프레임에 흐른 시간(초)입니다.
+        float dt = Time.deltaTime;
+
+        // 연결이 막 열렸다면 (서버가 첫 스냅샷을 보내기 전에 먼저 처리해야 하므로 메시지 처리보다 앞에 둡니다)
+        if (connectionJustOpened)
+        {
+            // 표시를 끕니다. (한 번만 처리하기 위해)
+            connectionJustOpened = false;
+            // 예측 상태를 처음 상태로 되돌립니다.
+            ResetPredictionState();
+        }
+
         // 웹소켓은 아래 줄을 매 프레임 호출해야 받은 메시지를 처리합니다.
         // (WebGL이 아닌 환경에서만 필요하므로 조건부로 넣었습니다.)
 #if !UNITY_WEBGL || UNITY_EDITOR
         // 웹소켓이 만들어져 있다면
         if (websocket != null)
         {
-            // 서버에서 받은 메시지를 처리하도록 일을 시킵니다. (위치 보정 패킷도 여기서 처리됩니다)
+            // 서버에서 받은 메시지를 처리하도록 일을 시킵니다. (스냅샷 재조정도 여기서 일어납니다)
             websocket.DispatchMessageQueue();
         }
 #endif
@@ -207,113 +257,128 @@ public class NetworkManager : MonoBehaviour
             StartCoroutine(ReconnectRoutine());
         }
 
-        // 웹소켓이 열려 있지 않으면 아래 입력 처리는 하지 않습니다.
-        if (!IsConnected)
+        // 연결되어 있고 서버가 정해 준 시작 위치를 이미 받았다면
+        if (IsConnected && hasSpawn)
         {
-            // 여기서 이번 프레임의 Update 를 끝냅니다.
+            // 키 입력을 읽어 서버로 보내고, 내 캐릭터를 예측 이동시킵니다.
+            HandleLocalInput(dt);
+        }
+
+        // 내 캐릭터의 화면 위치를 갱신합니다. (논리 위치 + 줄어드는 어긋남)
+        SyncMyTransform(dt);
+    }
+
+    // ===== [예측] 예측 상태를 처음으로 되돌리는 함수 =====
+    // 접속/재접속 직후에 호출합니다. 서버는 새 연결의 입력 번호를 0부터 다시 세기 때문에 클라이언트도 맞춰야 합니다.
+    private void ResetPredictionState()
+    {
+        // 서버가 보낼 첫 스냅샷의 위치로 내 위치를 맞춰야 한다고 표시합니다.
+        needSnapToServer = true;
+        // 아직 시작 위치를 받지 못한 상태로 되돌립니다. (그동안 입력을 보내지 않습니다)
+        hasSpawn = false;
+        // 보냈던 입력 기록을 모두 지웁니다.
+        history.Clear();
+        // 입력 순서 번호를 1부터 다시 시작합니다.
+        nextSeq = 1;
+        // 마지막으로 보낸 방향을 "정지"로 되돌립니다.
+        lastSentDir = Vector2.zero;
+        // 정기 전송 시각도 초기화합니다.
+        nextSendTime = 0f;
+        // 화면상의 어긋남도 없앱니다.
+        visualOffset = Vector3.zero;
+    }
+
+    // ===== [예측] 키 입력을 읽어서 서버로 보내고, 내 캐릭터를 즉시 움직이는 함수 =====
+    private void HandleLocalInput(float dt)
+    {
+        // 키보드 입력을 읽습니다. 좌우(A/D, 좌/우 방향키)와 앞뒤(W/S, 위/아래 방향키)가 각각 -1, 0, 1 입니다.
+        Vector2 sendInput = new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
+
+        // [안티치트 테스트] 치트 키가 켜져 있고 Left Shift 를 누르고 있다면
+        if (enableCheatTestKeys && Input.GetKey(KeyCode.LeftShift))
+        {
+            // 입력값을 3배로 부풀려 보냅니다. (서버가 길이를 1로 줄이므로 속도는 그대로여야 정상입니다)
+            sendInput *= speedHackMultiplier;
+        }
+
+        // 서버가 적용하는 것과 똑같이, 입력 길이가 1을 넘으면 길이를 1로 줄입니다. (내 예측이 서버 계산과 일치하게 하는 핵심)
+        Vector2 dir = sendInput;
+        // 길이가 1을 넘는다면
+        if (dir.sqrMagnitude > 1f)
+        {
+            // 방향은 유지하고 길이를 정확히 1로 맞춥니다.
+            dir = dir.normalized;
+        }
+
+        // 지금 방향 키가 눌려 있는지 확인합니다.
+        bool hasInput = dir.sqrMagnitude > 0.0001f;
+
+        // 방향 키가 눌려 있다면
+        if (hasInput)
+        {
+            // 마지막으로 보낸 방향과 달라졌는지 확인합니다.
+            bool changed = (dir - lastSentDir).sqrMagnitude > 0.0001f;
+            // 방향이 바뀌었거나, 정기 전송 시각(0.1초 간격)이 되었다면
+            if (changed || Time.time >= nextSendTime)
+            {
+                // 입력을 서버로 보내고 기록에 남깁니다.
+                SendInput(sendInput, dir);
+            }
+        }
+        // 키를 뗐는데 서버는 아직 "움직이는 중"으로 알고 있다면
+        else if (lastSentDir.sqrMagnitude > 0.0001f)
+        {
+            // 정지 입력 (0, 0) 을 딱 한 번 보냅니다.
+            SendInput(Vector2.zero, Vector2.zero);
+        }
+
+        // 기록이 하나라도 있다면 (가장 최근 입력이 지금 유지 중인 방향입니다)
+        if (history.Count > 0)
+        {
+            // 가장 최근 기록을 가져옵니다.
+            InputRecord current = history[history.Count - 1];
+            // [클라이언트 예측] 서버 응답을 기다리지 않고, 내 논리 위치를 즉시 이동시킵니다.
+            predictedPos = StepPosition(predictedPos, current.dir, dt);
+            // 이 방향을 유지한 시간을 늘립니다. (재조정 때 다시 계산하는 데 쓰입니다)
+            current.duration += dt;
+        }
+    }
+
+    // ===== [예측] 위치를 입력 방향으로 일정 시간만큼 이동시킨 결과를 계산하는 함수 =====
+    // 서버의 "새 위치 = 현재 위치 + 입력 방향 × 속도 × 시간" 공식과 똑같이 계산하고, 맵 경계 밖으로 나가지 못하게 합니다.
+    private Vector3 StepPosition(Vector3 pos, Vector2 dir, float time)
+    {
+        // 좌우(x) 위치를 이동시키고 맵 경계 안으로 가둡니다.
+        pos.x = Mathf.Clamp(pos.x + dir.x * moveSpeed * time, -mapLimit, mapLimit);
+        // 앞뒤(z) 위치를 이동시키고 맵 경계 안으로 가둡니다. (높이 y 는 건드리지 않습니다)
+        pos.z = Mathf.Clamp(pos.z + dir.y * moveSpeed * time, -mapLimit, mapLimit);
+        // 계산된 위치를 돌려줍니다.
+        return pos;
+    }
+
+    // ===== [예측] 내 캐릭터의 화면 위치를 갱신하는 함수 =====
+    private void SyncMyTransform(float dt)
+    {
+        // 서버가 정해 준 시작 위치를 아직 받지 못했다면 건드리지 않습니다.
+        if (!hasSpawn)
+        {
             return;
         }
 
-        // 연결이 막 열렸고 내 캐릭터가 있다면
-        if (needSendInitialPosition && myCharacter != null)
+        // 화면상의 어긋남을 시간이 지날수록 0 으로 줄입니다. (재조정이 순간이동처럼 보이지 않게 함)
+        visualOffset *= Mathf.Exp(-offsetDecay * dt);
+        // 어긋남이 눈에 안 보일 만큼 작아졌다면
+        if (visualOffset.sqrMagnitude < 0.000001f)
         {
-            // 표시를 끕니다. (한 번만 보내기 위해)
-            needSendInitialPosition = false;
-            // 내 현재 위치를 서버에 보냅니다. (서버는 첫 좌표를 "시작 위치"로 인정합니다)
-            SendMove(myCharacter.position);
+            // 완전히 0 으로 만듭니다.
+            visualOffset = Vector3.zero;
         }
 
-        // 이번 프레임에 캐릭터가 움직였는지 기억하는 표시입니다.
-        bool moved = false;
-
-        // 내 캐릭터가 연결되어 있다면 방향키/WASD 로 움직입니다.
+        // 내 캐릭터가 연결되어 있다면
         if (myCharacter != null)
         {
-            // 좌우 입력값(-1 ~ 1)을 읽습니다. (A/D, 좌/우 방향키)
-            float h = Input.GetAxisRaw("Horizontal");
-            // 앞뒤 입력값(-1 ~ 1)을 읽습니다. (W/S, 위/아래 방향키)
-            float v = Input.GetAxisRaw("Vertical");
-
-            // 입력이 하나라도 있다면
-            if (h != 0f || v != 0f)
-            {
-                // 이번에 적용할 이동 속도입니다. 기본은 정상 속도입니다.
-                float speed = moveSpeed;
-
-                // [안티치트 테스트] 치트 키가 켜져 있고 Left Shift 를 누르고 있다면
-                if (enableCheatTestKeys && Input.GetKey(KeyCode.LeftShift))
-                {
-                    // 속도를 배율만큼 올립니다. (스피드핵 흉내입니다. 서버가 막아야 정상입니다)
-                    speed = moveSpeed * speedHackMultiplier;
-                }
-
-                // 대각선으로 가도 속도가 빨라지지 않게 방향을 정리(normalized)해서 캐릭터를 움직입니다.
-                myCharacter.position += new Vector3(h, 0f, v).normalized * speed * Time.deltaTime;
-                // 움직였다고 표시합니다.
-                moved = true;
-            }
-        }
-
-        // 움직였고, 마지막 전송 후 정해 둔 간격(sendInterval)이 지났다면
-        if (moved && Time.time - lastSendTime >= sendInterval)
-        {
-            // 현재 캐릭터 좌표를 서버로 보냅니다.
-            SendMove(myCharacter.position);
-        }
-
-        // 마우스 왼쪽 버튼을 눌렀다면
-        if (Input.GetMouseButtonDown(0))
-        {
-            // 보낼 좌표를 담을 변수입니다.
-            Vector3 pos;
-
-            // 내 캐릭터가 연결되어 있다면
-            if (myCharacter != null)
-            {
-                // 캐릭터의 현재 좌표를 보냅니다. (정상 패킷이므로 서버가 통과시킵니다)
-                pos = myCharacter.position;
-            }
-            // 연결되어 있지 않다면
-            else
-            {
-                // 테스트용 임의 좌표(-5 ~ 5 사이 무작위 값)를 만듭니다. (캐릭터가 없으면 서버가 순간이동으로 판단할 수 있습니다)
-                pos = new Vector3(
-                    UnityEngine.Random.Range(-5f, 5f),   // 좌우 위치를 무작위로 정합니다.
-                    0f,                                  // 높이는 0으로 둡니다.
-                    UnityEngine.Random.Range(-5f, 5f));  // 앞뒤 위치를 무작위로 정합니다.
-            }
-
-            // 만든 좌표를 서버로 보냅니다.
-            SendMove(pos);
-            // 보낸 내용을 Console 창에 남깁니다. (동작 확인용)
-            Debug.Log("[이동 전송] 플레이어 " + MyPlayerId + " -> " + pos);
-        }
-
-        // [안티치트 테스트] 치트 키가 켜져 있고 스페이스바를 눌렀다면
-        if (enableCheatTestKeys && Input.GetKeyDown(KeyCode.Space))
-        {
-            // 순간이동할 목표 좌표를 담을 변수입니다.
-            Vector3 cheatPos;
-
-            // 내 캐릭터가 연결되어 있다면
-            if (myCharacter != null)
-            {
-                // 현재 위치에서 오른쪽으로 먼 거리만큼 떨어진 좌표를 정합니다.
-                cheatPos = myCharacter.position + new Vector3(teleportCheatDistance, 0f, 0f);
-                // 내 화면에서도 실제로 순간이동시킵니다. (서버가 되돌리는 모습을 눈으로 보기 위함입니다)
-                myCharacter.position = cheatPos;
-            }
-            // 연결되어 있지 않다면
-            else
-            {
-                // 원점에서 먼 거리만큼 떨어진 좌표를 정합니다.
-                cheatPos = new Vector3(teleportCheatDistance, 0f, 0f);
-            }
-
-            // 순간이동 좌표를 서버로 보냅니다. (서버가 거절하고 위치 보정 패킷을 보내야 정상입니다)
-            SendMove(cheatPos);
-            // 치트를 시도했다고 Console 창에 남깁니다.
-            Debug.Log("[치트 테스트] 순간이동 패킷을 보냈습니다 -> " + cheatPos);
+            // 화면 위치 = 논리 위치 + 줄어드는 어긋남 입니다.
+            myCharacter.position = predictedPos + visualOffset;
         }
     }
 
@@ -543,8 +608,8 @@ public class NetworkManager : MonoBehaviour
         {
             // 연결 성공을 Console 창에 남깁니다.
             Debug.Log("[WebSocket] 서버 인증 통과 및 실시간 연결 성공!");
-            // "내 현재 위치를 서버에 알려야 한다"고 표시합니다. (실제 전송은 Update 에서 합니다)
-            needSendInitialPosition = true;
+            // "예측 상태를 초기화하고 서버가 알려 줄 시작 위치를 기다려야 한다"고 표시합니다. (실제 처리는 Update 에서 합니다)
+            connectionJustOpened = true;
             // 연결 성공을 다른 스크립트에 알립니다.
             OnConnected?.Invoke();
         };
@@ -835,7 +900,7 @@ public class NetworkManager : MonoBehaviour
                 // 이 종류의 처리를 마칩니다.
                 break;
 
-            // [안티치트] 서버의 위치 강제 보정 명령이 들어 있다면
+            // 서버의 위치 강제 보정 명령이 들어 있다면 (구버전 호환용)
             case ServerMessage.PayloadOneofCase.Correction:
                 // 위치 보정 처리 함수로 넘깁니다.
                 HandleCorrection(msg.Correction);
@@ -849,7 +914,7 @@ public class NetworkManager : MonoBehaviour
         }
     }
 
-    // ===== [안티치트] 위치 보정 처리: 서버가 지정한 정상 좌표로 내 캐릭터를 강제 이동시킵니다 =====
+    // ===== 위치 보정 처리 (구버전 호환용): 서버가 지정한 좌표로 내 캐릭터를 즉시 이동시킵니다 =====
     private void HandleCorrection(PositionCorrection correction)
     {
         // 서버가 좌표를 비워서 보냈다면
@@ -862,12 +927,12 @@ public class NetworkManager : MonoBehaviour
         // 패킷 좌표를 유니티가 쓰는 Vector3 로 바꿉니다.
         Vector3 correctedPos = new Vector3(correction.Position.X, correction.Position.Y, correction.Position.Z);
 
-        // 내 캐릭터가 연결되어 있다면
-        if (myCharacter != null)
-        {
-            // 내 캐릭터를 서버가 정해 준 정상 좌표로 즉시 강제 이동시킵니다. (Rubber-banding)
-            myCharacter.position = correctedPos;
-        }
+        // 내 논리 위치를 서버가 정해 준 좌표로 즉시 바꿉니다.
+        predictedPos = correctedPos;
+        // 화면상의 어긋남을 없앱니다.
+        visualOffset = Vector3.zero;
+        // 이전 입력 기록은 더 이상 의미가 없으므로 지웁니다.
+        history.Clear();
 
         // 경고 로그를 Console 창에 남깁니다.
         Debug.LogWarning("[안티치트] 서버에 의해 위치가 보정되었습니다 -> " + correctedPos);
@@ -875,7 +940,7 @@ public class NetworkManager : MonoBehaviour
         OnPositionCorrected?.Invoke(correctedPos);
     }
 
-    // ===== 방 스냅샷 처리: 방 안 모든 사람의 최신 위치로 화면을 맞춥니다 =====
+    // ===== 방 스냅샷 처리: 내 위치는 재조정하고, 상대 위치는 화면에 반영합니다 =====
     private void HandleSnapshot(RoomSnapshot snapshot)
     {
         // 이번 스냅샷에 들어 있는 상대 플레이어 번호들을 적어 둘 집합입니다.
@@ -884,13 +949,6 @@ public class NetworkManager : MonoBehaviour
         // 스냅샷에 담긴 플레이어를 한 명씩 살펴봅니다.
         foreach (PlayerState p in snapshot.Players)
         {
-            // 나 자신이라면 (내 캐릭터는 내가 직접 움직이므로)
-            if (p.PlayerId == MyPlayerId)
-            {
-                // 건너뜁니다.
-                continue;
-            }
-
             // 위치 정보가 비어 있다면
             if (p.Position == null)
             {
@@ -898,10 +956,20 @@ public class NetworkManager : MonoBehaviour
                 continue;
             }
 
-            // 이 상대 플레이어를 "명단에 있음"으로 적어 둡니다.
-            idsInSnapshot.Add(p.PlayerId);
             // 패킷 좌표를 유니티가 쓰는 Vector3 로 바꿉니다.
             Vector3 pos = new Vector3(p.Position.X, p.Position.Y, p.Position.Z);
+
+            // 나 자신이라면
+            if (p.PlayerId == MyPlayerId)
+            {
+                // 서버가 확정한 내 위치와 마지막 처리 입력 번호로 재조정합니다.
+                ReconcileWithServer(pos, p.LastProcessedSeq);
+                // 내 캐릭터는 상대 캐릭터 처리를 하지 않으므로 다음 사람으로 넘어갑니다.
+                continue;
+            }
+
+            // 이 상대 플레이어를 "명단에 있음"으로 적어 둡니다.
+            idsInSnapshot.Add(p.PlayerId);
 
             // 이 상대의 캐릭터가 화면에 이미 있는지 찾아봅니다.
             GameObject existing;
@@ -945,13 +1013,205 @@ public class NetworkManager : MonoBehaviour
         }
     }
 
+    // ===== [서버 재조정] 서버가 확정한 내 위치와 내 예측을 대조해서, 틀렸을 때만 고치는 함수 =====
+    // serverPos: 서버가 계산한 내 위치 / lastProcessedSeq: 서버가 마지막으로 반영한 내 입력 번호
+    private void ReconcileWithServer(Vector3 serverPos, uint lastProcessedSeq)
+    {
+        // [시작 위치 맞추기] 접속/재접속 직후 첫 스냅샷이라면 서버 위치를 그대로 내 위치로 삼습니다.
+        if (needSnapToServer)
+        {
+            // 내 논리 위치를 서버가 정해 준 위치로 정합니다.
+            predictedPos = serverPos;
+            // 화면상의 어긋남을 없앱니다.
+            visualOffset = Vector3.zero;
+            // 이전 입력 기록을 지웁니다.
+            history.Clear();
+            // 이제 서버 위치를 받았으니 맞출 필요가 없다고 표시합니다.
+            needSnapToServer = false;
+            // 서버가 정해 준 시작 위치를 받았으므로 입력을 보내도 된다고 표시합니다.
+            hasSpawn = true;
+            // 결과를 Console 창에 남깁니다.
+            Debug.Log("[서버 위치 동기화] 서버가 정해 준 내 위치 = " + serverPos);
+            // 여기서 끝냅니다.
+            return;
+        }
+
+        // 서버 위치에서 높이를 뺀 평면(x, z) 위치를 따로 준비합니다. (높이는 내 예측값을 그대로 둡니다)
+        Vector3 serverFlat = new Vector3(serverPos.x, predictedPos.y, serverPos.z);
+
+        // ---------- 경우 A: 서버가 내 입력을 하나 이상 처리한 상태 (번호가 0보다 큼) ----------
+        if (lastProcessedSeq > 0)
+        {
+            // 기록에서 서버가 "마지막으로 처리했다"고 알려 준 번호의 위치를 찾습니다.
+            int idx = -1;
+            // 기록을 처음부터 훑어봅니다.
+            for (int i = 0; i < history.Count; i++)
+            {
+                // 번호가 같은 기록을 찾았다면
+                if (history[i].seq == lastProcessedSeq)
+                {
+                    // 위치를 적어 두고
+                    idx = i;
+                    // 찾기를 끝냅니다.
+                    break;
+                }
+            }
+
+            // 기록에 그 번호가 없다면 (재접속 등으로 기록이 지워진 경우)
+            if (idx < 0)
+            {
+                // 비교할 근거가 없으므로, 오차가 아주 클 때만 서버 위치로 즉시 이동합니다.
+                if (FlatDistance(serverFlat, predictedPos) > hardSnapDistance)
+                {
+                    // 논리 위치를 서버 위치로 바꿉니다.
+                    predictedPos = serverFlat;
+                    // 화면상의 어긋남을 없앱니다.
+                    visualOffset = Vector3.zero;
+                    // 의미 없어진 기록을 지웁니다.
+                    history.Clear();
+                }
+                // 여기서 끝냅니다.
+                return;
+            }
+
+            // 서버가 이미 처리한 옛 기록(이 번호보다 앞선 것)은 더 필요 없으니 지웁니다. (큐 정리)
+            if (idx > 0)
+            {
+                // 0번부터 idx 개를 지웁니다.
+                history.RemoveRange(0, idx);
+            }
+
+            // 이제 0번 기록이 "서버가 마지막으로 처리한 입력"입니다.
+            InputRecord rec = history[0];
+            // 이 입력 구간에서 내가 움직인 방향(3D)입니다.
+            Vector3 dir3 = new Vector3(rec.dir.x, 0f, rec.dir.y);
+            // 서버 위치가 이 구간 경로 위의 "몇 초 지점"인지 구할 변수입니다.
+            float along = 0f;
+
+            // 이 구간에서 움직이고 있었다면
+            if (dir3.sqrMagnitude > 0.0001f)
+            {
+                // 출발점에서 서버 위치까지의 거리를 경로 방향으로 투영해서, 경로 위의 시간 지점으로 환산합니다.
+                along = Vector3.Dot(serverFlat - rec.startPos, dir3) / (moveSpeed * dir3.sqrMagnitude);
+                // 경로 범위(0 ~ 유지 시간 + 서버 틱 여유분) 안으로 가둡니다.
+                along = Mathf.Clamp(along, 0f, rec.duration + tickSlack);
+            }
+
+            // 경로 위에서 서버 위치와 가장 가까운 점입니다. (서버가 정상이라면 서버 위치가 여기에 있어야 합니다)
+            Vector3 closest = StepWithoutClamp(rec.startPos, dir3, along);
+            // 서버 위치와 그 점 사이의 거리 = 예측 오차입니다.
+            float error = FlatDistance(serverFlat, closest);
+
+            // 오차가 허용 범위 안이라면 예측이 맞은 것이므로 아무것도 하지 않습니다. (떨림 방지의 핵심)
+            if (error <= reconcileTolerance)
+            {
+                // 여기서 끝냅니다.
+                return;
+            }
+
+            // ----- 예측이 틀렸으므로 재조정(Reconciliation)과 재적용(Replay)을 합니다 -----
+            // 서버 위치에서 이 구간에 "아직 반영되지 않은 남은 시간"만큼 더 이동시킵니다. (실제 경과 시간 범위 안에서)
+            float usedTime = Mathf.Min(along, rec.duration);
+            // 남은 시간을 계산합니다.
+            float remain = Mathf.Max(0f, rec.duration - usedTime);
+            // 서버 위치에서 시작해 남은 시간만큼 이동한 위치입니다.
+            Vector3 replayPos = StepPosition(serverFlat, rec.dir, remain);
+            // 이 구간의 출발점을 "서버 위치에서 거꾸로 계산한 값"으로 고쳐 둡니다. (다음 스냅샷 대조에 쓰입니다)
+            rec.startPos = StepWithoutClamp(serverFlat, dir3, -usedTime);
+
+            // 서버가 아직 처리하지 못한 이후 입력들을 순서대로 다시 적용합니다. (Replay)
+            for (int i = 1; i < history.Count; i++)
+            {
+                // 이 입력 구간의 출발점을 다시 계산된 위치로 바꿉니다.
+                history[i].startPos = replayPos;
+                // 이 입력을 유지한 시간만큼 다시 이동시킵니다.
+                replayPos = StepPosition(replayPos, history[i].dir, history[i].duration);
+            }
+
+            // 재조정 결과를 내 논리 위치에 적용합니다.
+            ApplyReconciledPosition(replayPos, error);
+            // 재조정이 일어났음을 Console 창에 남깁니다. (자주 보이면 서버/클라이언트 속도 설정이 다른 것입니다)
+            Debug.LogWarning("[재조정] 예측 오차 " + error.ToString("F2") + "칸 -> 서버 기준으로 다시 맞춥니다.");
+            // 여기서 끝냅니다.
+            return;
+        }
+
+        // ---------- 경우 B: 서버가 아직 내 입력을 하나도 처리하지 않은 상태 (번호가 0) ----------
+        // 보낸 입력이 있다면 서버는 아직 제자리(첫 입력의 출발점)에 있어야 합니다.
+        if (history.Count > 0)
+        {
+            // 서버 위치와 첫 입력의 출발점 사이의 오차를 구합니다.
+            float errorB = FlatDistance(serverFlat, history[0].startPos);
+            // 오차가 허용 범위를 넘었다면
+            if (errorB > reconcileTolerance)
+            {
+                // 서버 위치에서 시작해 보낸 입력을 모두 다시 적용합니다.
+                Vector3 replayPos = serverFlat;
+                // 기록을 순서대로 훑습니다.
+                for (int i = 0; i < history.Count; i++)
+                {
+                    // 이 입력 구간의 출발점을 다시 계산된 위치로 바꿉니다.
+                    history[i].startPos = replayPos;
+                    // 이 입력을 유지한 시간만큼 이동시킵니다.
+                    replayPos = StepPosition(replayPos, history[i].dir, history[i].duration);
+                }
+                // 재조정 결과를 내 논리 위치에 적용합니다.
+                ApplyReconciledPosition(replayPos, errorB);
+            }
+        }
+        // 보낸 입력이 없다면 내 위치는 서버 위치와 같아야 합니다.
+        else if (FlatDistance(serverFlat, predictedPos) > reconcileTolerance)
+        {
+            // 서버 위치를 그대로 받아들입니다.
+            ApplyReconciledPosition(serverFlat, FlatDistance(serverFlat, predictedPos));
+        }
+    }
+
+    // ===== [서버 재조정] 재조정된 위치를 내 논리 위치에 적용하는 함수 =====
+    // newPos: 새로 계산된 위치 / error: 서버와의 오차(칸)
+    private void ApplyReconciledPosition(Vector3 newPos, float error)
+    {
+        // 바뀌기 전의 논리 위치를 기억해 둡니다.
+        Vector3 oldPos = predictedPos;
+        // 논리 위치를 새 위치로 바꿉니다. (높이는 그대로 둡니다)
+        predictedPos = new Vector3(newPos.x, oldPos.y, newPos.z);
+
+        // 오차가 아주 크다면
+        if (error > hardSnapDistance)
+        {
+            // 부드럽게 맞추지 않고 즉시 이동합니다.
+            visualOffset = Vector3.zero;
+        }
+        // 오차가 크지 않다면
+        else
+        {
+            // 화면은 예전 위치에 머물러 있다가 서서히 새 위치로 이동하도록, 차이만큼을 어긋남으로 남깁니다.
+            visualOffset += oldPos - predictedPos;
+        }
+    }
+
+    // ===== 두 위치의 평면(x, z) 거리를 구하는 도우미 =====
+    private float FlatDistance(Vector3 a, Vector3 b)
+    {
+        // x 차이와 z 차이로 피타고라스 공식을 적용합니다. (높이는 무시합니다)
+        return new Vector2(a.x - b.x, a.z - b.z).magnitude;
+    }
+
+    // ===== 맵 경계를 적용하지 않고 직선으로 이동시킨 위치를 구하는 도우미 =====
+    // 서버 위치가 경로 위에 있는지 "수학적으로" 비교할 때 씁니다. (time 이 음수면 뒤로 거슬러 갑니다)
+    private Vector3 StepWithoutClamp(Vector3 pos, Vector3 dir3, float time)
+    {
+        // 위치 + 방향 × 속도 × 시간 을 그대로 계산해서 돌려줍니다.
+        return pos + dir3 * (moveSpeed * time);
+    }
+
     // ===== 입장 알림 처리: 새로 들어온 사람의 캐릭터를 만듭니다 =====
     private void HandleEnter(PlayerEnter enter)
     {
         // 나 자신의 입장 알림이라면
         if (enter.PlayerId == MyPlayerId)
         {
-            // 무시합니다.
+            // 무시합니다. (내 위치는 스냅샷으로 받습니다)
             return;
         }
 
@@ -1042,49 +1302,78 @@ public class NetworkManager : MonoBehaviour
         }
     }
 
-    // ===== 내 이동 정보를 서버로 보내기 =====
-    // 다른 스크립트에서도 NetworkManager.Instance.SendMove(좌표) 로 호출할 수 있습니다.
-    // 서버는 이 좌표를 안티치트 검증한 뒤 통과하면 방의 "칠판"에 적고, 0.1초 주기로 방 전체에 묶음 배송합니다.
-    public async void SendMove(Vector3 position)
+    // ===== [입력 전송] 입력을 기록(큐)에 남기고 서버로 보내는 함수 =====
+    // rawInput: 서버에 실제로 보낼 입력값 / dir: 정규화된 방향(내 예측에 쓰는 값)
+    private void SendInput(Vector2 rawInput, Vector2 dir)
     {
-        // 웹소켓이 없거나 아직 열리지 않았다면 (재접속 중 포함) 보낼 수 없습니다.
-        if (!IsConnected)
+        // 입력 순서 번호가 한 바퀴 돌아 0 이 되면 (서버는 0 을 무시합니다) 1 로 건너뜁니다.
+        if (nextSeq == 0)
         {
-            // 경고를 남기고
-            Debug.LogWarning("[이동 전송 실패] 아직 서버와 연결되지 않았습니다.");
-            // 여기서 함수를 끝냅니다.
-            return;
+            nextSeq = 1;
         }
 
-        // 마지막 전송 시각을 지금으로 갱신합니다.
-        lastSendTime = Time.time;
+        // 이번 입력의 순서 번호를 정하고, 다음 번호를 1 올립니다.
+        uint seq = nextSeq++;
 
-        // 서버에 보낼 이동 동기화 양식을 만들고 내용을 채웁니다.
-        MoveSync move = new MoveSync
+        // 입력 기록 1개를 만듭니다. (출발점은 지금 내 논리 위치입니다)
+        InputRecord rec = new InputRecord
         {
-            PlayerId = MyPlayerId, // 내 플레이어 번호를 담습니다. (서버가 검증된 번호로 다시 판단하므로 참고용입니다)
-            Position = new GameProtocol.Vector3 // 3D 좌표 양식(패킷용)을 만들어 담습니다.
-            {
-                X = position.x, // 좌우 위치입니다.
-                Y = position.y, // 높이입니다.
-                Z = position.z  // 앞뒤 위치입니다.
-            }
+            seq = seq,                 // 입력 순서 번호입니다.
+            dir = dir,                 // 정규화된 방향입니다.
+            startPos = predictedPos,   // 이 구간의 출발 위치입니다.
+            duration = 0f              // 아직 유지한 시간이 없습니다. (매 프레임 늘어납니다)
+        };
+        // 기록(큐)의 맨 뒤에 추가합니다.
+        history.Add(rec);
+        // 기록이 너무 많이 쌓였다면
+        if (history.Count > maxHistory)
+        {
+            // 가장 오래된 기록을 버립니다.
+            history.RemoveAt(0);
+        }
+
+        // 마지막으로 보낸 방향을 기억합니다.
+        lastSentDir = dir;
+        // 다음 정기 전송 시각을 정합니다. (지금부터 sendInterval 초 뒤)
+        nextSendTime = Time.time + sendInterval;
+
+        // 서버에 보낼 입력 양식을 만들고 내용을 채웁니다. (좌표는 보내지 않습니다)
+        PlayerInput input = new PlayerInput
+        {
+            InputX = rawInput.x,       // 좌우 입력입니다.
+            InputZ = rawInput.y,       // 앞뒤 입력입니다.
+            SequenceId = seq           // 입력 순서 번호입니다.
         };
 
         // 양식을 전송 가능한 바이너리 데이터로 "포장"(직렬화)합니다.
-        byte[] data = move.ToByteArray();
+        byte[] data = input.ToByteArray();
+        // 웹소켓으로 서버에 보냅니다.
+        SendBytes(data);
+    }
+
+    // ===== 바이너리 데이터를 웹소켓으로 보내는 도우미 =====
+    private async void SendBytes(byte[] data)
+    {
+        // 보내는 순간의 통로를 따로 챙겨 둡니다. (보내는 도중 통로가 바뀌는 것에 대비)
+        WebSocket socket = websocket;
+        // 통로가 없거나 열려 있지 않다면
+        if (socket == null || socket.State != WebSocketState.Open)
+        {
+            // 보낼 수 없으니 끝냅니다.
+            return;
+        }
 
         // 전송 도중 연결이 끊겨도 게임이 멈추지 않도록 감쌉니다.
         try
         {
             // 포장한 데이터를 웹소켓으로 서버에 보냅니다. (바이너리 형태)
-            await websocket.Send(data);
+            await socket.Send(data);
         }
         // 전송 중 오류가 났다면
         catch (Exception e)
         {
             // 경고를 남깁니다. (끊김이 확인되면 OnClose 가 재접속을 시작합니다)
-            Debug.LogWarning("[이동 전송 실패] " + e.Message);
+            Debug.LogWarning("[입력 전송 실패] " + e.Message);
         }
     }
 
