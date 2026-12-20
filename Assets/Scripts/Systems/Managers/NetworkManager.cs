@@ -2,13 +2,14 @@
 using System;                       // 기본 도구(예외 처리, Action 등)입니다.
 using System.Collections;           // 코루틴(기다렸다가 이어서 실행하는 기능)에 필요합니다.
 using System.Collections.Generic;   // Dictionary(사전), List(목록), HashSet(집합) 도구입니다.
-using System.Text;                  // 글자를 이어 붙이는 도구(StringBuilder)입니다. (HUD 문구용)
+using System.Text;                  // 글자를 이어 붙이는 도구(StringBuilder)입니다.
 using Google.Protobuf;              // 패킷 포장/개봉 도구입니다. (Google.Protobuf.dll)
 using GameProtocol;                 // protocol.proto 가 만들어 준 패킷 양식입니다. (csharp_namespace)
 using NativeWebSocket;              // 실시간 통신(WebSocket) 라이브러리입니다.
 using UnityEngine;                  // 유니티의 기본 도구입니다.
+using UnityEngine.EventSystems;     // [16단계] 마우스가 UI 위에 있는지 확인하는 도구입니다.
 using UnityEngine.Networking;       // 유니티의 HTTP 통신(UnityWebRequest) 도구입니다.
-using UnityEngine.SceneManagement;  // [15.5단계] 씬(장면) 전환 도구입니다.
+using UnityEngine.SceneManagement;  // 씬(장면) 전환 도구입니다.
 
 // [이름 충돌 해결] Vector3 라고만 쓰면 유니티 것을 뜻하도록 정해 둡니다.
 using Vector3 = UnityEngine.Vector3;
@@ -32,7 +33,7 @@ public class NetworkManager : MonoBehaviour
     // ===== 싱글톤: 게임 전체에서 딱 한 명만 존재하는 네트워크 담당자입니다 =====
     public static NetworkManager Instance { get; private set; }
 
-    // ===== [15.5단계] 씬 이름 설정 (Build Settings 의 씬 이름과 똑같아야 합니다) =====
+    // ===== 씬 이름 설정 (Build Settings 의 씬 이름과 똑같아야 합니다) =====
     [Header("씬 이름 (Build Settings 에 등록된 이름과 같아야 합니다)")]
     [SerializeField] private string titleSceneName = "TitleScene";     // 로그인 화면 씬 이름입니다.
     [SerializeField] private string lobbySceneName = "LobbyScene";     // 로비(매칭 대기) 씬 이름입니다.
@@ -52,7 +53,7 @@ public class NetworkManager : MonoBehaviour
 
     // ===== 내 캐릭터 설정 =====
     [Header("내 캐릭터 (프리팹을 비워 두면 파란 큐브가 자동으로 만들어집니다)")]
-    [SerializeField] private GameObject myCharacterPrefab; // [15.5단계] 내 캐릭터 프리팹입니다. 아레나 씬이 로드될 때마다 이것으로 만듭니다.
+    [SerializeField] private GameObject myCharacterPrefab; // 내 캐릭터 프리팹입니다. 아레나 씬이 로드될 때마다 이것으로 만듭니다.
     [SerializeField] private float moveSpeed = 5f;         // 기본 이동 속도(m/초)입니다. 서버 serverMoveSpeed(5.0) 와 반드시 같아야 합니다.
     [SerializeField] private float mapLimit = 40f;         // 맵 경계입니다. 서버 mapLimit(40) 과 같아야 합니다. (80m x 80m)
 
@@ -70,6 +71,11 @@ public class NetworkManager : MonoBehaviour
     // ===== 공격 입력 설정 =====
     [Header("공격 입력")]
     [SerializeField] private float attackSendInterval = 0.1f; // 공격 버튼을 누르고 있을 때 패킷을 보내는 간격(초)입니다. (쿨타임은 서버가 검사합니다)
+
+    // ===== [16단계] 레벨업 카드 선택 설정 =====
+    [Header("레벨업 카드 선택 (서버 choiceTimeout 200틱 = 10초와 같아야 합니다)")]
+    [SerializeField] private float levelUpChoiceSeconds = 10f;   // 서버가 자동 선택하기까지의 제한시간(초)입니다. (UI 게이지 계산용)
+    [SerializeField] private bool enableLegacyCardKeys = false;  // 켜면 NetworkManager 가 1,2,3 키를 직접 처리합니다. (HUD 가 처리하므로 기본은 끕니다)
 
     // ===== 카메라 설정 =====
     [Header("카메라")]
@@ -108,6 +114,32 @@ public class NetworkManager : MonoBehaviour
     public bool IsConnected
     {
         get { return websocket != null && websocket.State == WebSocketState.Open; } // 만들어져 있고 상태가 "열림"이면 true 입니다.
+    }
+
+    // ===== [16단계] HUD 가 조회하는 공개 프로퍼티들 (읽기 전용) =====
+    public float MyHp { get { return myHp; } }                       // 내 현재 체력입니다.
+    public float MyMaxHp { get { return myMaxHp; } }                 // 내 최대 체력입니다.
+    public int MyLevel { get { return myLevel; } }                   // 내 현재 레벨입니다.
+    public int MyExp { get { return myExp; } }                       // 현재 레벨에서 모은 경험치입니다.
+    public int MyNextExp { get { return myNextExp; } }               // 다음 레벨까지 필요한 경험치입니다.
+    public int CurrentPhase { get { return phase; } }                // 현재 페이즈입니다. (0=대기, 1=파밍기, 2=압박기, 3=서든데스)
+    public float CurrentMatchTime { get { return matchTime; } }      // 매치 경과 시간(초)입니다.
+    public bool IsMyDead { get { return myIsDead; } }                // 내가 죽어 있는지 나타냅니다.
+    public bool IsMatchEnded { get { return matchEnded; } }          // 매치가 끝났는지 나타냅니다.
+    public int[] MyCardLevels { get { return myCardLevels; } }       // 내 카드 C01~C10 의 현재 레벨 10칸입니다. (0=없음, 1~3)
+    public IList<string> PendingChoices { get { return pendingChoices; } } // 고르지 않은 카드 후보 목록입니다. (없으면 null)
+    public MatchEnd LastMatchEnd { get { return lastMatchEnd; } }    // 마지막으로 받은 매치 종료 정보입니다. (없으면 null)
+    public float LevelUpChoiceStartTime { get { return levelUpChoiceStartTime; } }   // 카드 선택지를 받은 유니티 시각(초)입니다.
+    public float LevelUpChoiceDuration { get { return levelUpChoiceSeconds; } }      // 자동 선택까지의 제한시간(초)입니다.
+    // 남은 선택 시간 비율입니다. 1 = 방금 시작, 0 = 시간 끝. 선택지가 없으면 0 입니다.
+    public float LevelUpChoiceRemainingRatio
+    {
+        get
+        {
+            if (pendingChoices == null || levelUpChoiceSeconds <= 0f) return 0f;          // 선택지가 없으면 0 입니다.
+            float elapsed = Time.time - levelUpChoiceStartTime;                           // 선택지를 받은 뒤 흐른 시간입니다.
+            return Mathf.Clamp01(1f - elapsed / levelUpChoiceSeconds);                    // 1 에서 0 으로 줄어드는 비율입니다.
+        }
     }
 
     // ===== 외부에 알려 주는 신호(이벤트) =====
@@ -149,7 +181,7 @@ public class NetworkManager : MonoBehaviour
     }
 
     // ===== 내부에서 쓰는 변수 =====
-    private Transform myCharacter;                // [15.5단계] 내 캐릭터의 Transform 입니다. 아레나 씬이 로드될 때마다 새로 만듭니다.
+    private Transform myCharacter;                // 내 캐릭터의 Transform 입니다. 아레나 씬이 로드될 때마다 새로 만듭니다.
     private string deviceId = "";                 // 이 기기를 서버에 알려 주는 ID입니다. (재로그인 때도 같은 값을 씁니다)
     private string sessionToken = "";             // 서버가 발급한 세션 토큰입니다. (메모리에만 보관하며 씬을 넘어도 유지됩니다)
     private WebSocket websocket;                  // 서버와 연결된 웹소켓 통로입니다.
@@ -160,7 +192,7 @@ public class NetworkManager : MonoBehaviour
     private volatile bool connectionJustOpened = false; // 연결이 막 열려서 예측 상태를 초기화해야 한다는 표시입니다.
     private bool isQuitting = false;              // 게임을 끝내는 중인지 나타냅니다.
 
-    // ----- [15.5단계] 씬 흐름 제어 변수 -----
+    // ----- 씬 흐름 제어 변수 -----
     private volatile bool isIntentionalDisconnect = false; // 유저가 일부러 로비로 나간 것인지 나타냅니다. true 면 자동 재접속을 하지 않습니다.
     private volatile bool wantConnection = false;          // "지금은 서버에 연결되어 있어야 하는 상태"인지 나타냅니다. (매치 시작 ~ 로비 복귀 사이에 true)
     private volatile bool pendingLoadGameScene = false;    // 웹소켓이 열렸으니 인게임 씬으로 넘어가야 한다는 표시입니다. (실제 전환은 Update 에서 합니다)
@@ -190,9 +222,12 @@ public class NetworkManager : MonoBehaviour
     private float myHp, myMaxHp;                  // 내 체력과 최대 체력입니다.
     private int myLevel, myExp, myNextExp;        // 내 레벨, 경험치, 다음 레벨 필요 경험치입니다.
     private string myCardsText = "";              // 내가 가진 카드 목록 글자입니다.
+    private int[] myCardLevels = new int[10];     // [16단계] 내 카드 C01~C10 의 현재 레벨입니다. (0 = 없음)
     private int phase;                            // 현재 페이즈입니다. (0=대기, 1~3)
     private float matchTime;                      // 매치 경과 시간(초)입니다.
     private List<string> pendingChoices = null;   // 아직 고르지 않은 레벨업 카드 후보 목록입니다. (없으면 null)
+    private float levelUpChoiceStartTime = 0f;    // [16단계] 카드 선택지를 받은 유니티 시각(초)입니다.
+    private MatchEnd lastMatchEnd = null;         // [16단계] 마지막으로 받은 매치 종료 정보입니다.
 
     // ----- 스냅샷 시간 정보 (수호 구체 보간에 사용) -----
     private uint lastServerTick = 0;              // 마지막으로 받은 스냅샷의 서버 틱입니다.
@@ -234,7 +269,7 @@ public class NetworkManager : MonoBehaviour
         }
         Instance = this;                // 내가 유일한 담당자로 등록됩니다.
         DontDestroyOnLoad(gameObject);  // 씬이 바뀌어도 사라지지 않게 합니다.
-        SceneManager.sceneLoaded += OnSceneLoaded; // [15.5단계] 씬이 로드될 때마다 OnSceneLoaded 가 불리도록 신청합니다.
+        SceneManager.sceneLoaded += OnSceneLoaded; // 씬이 로드될 때마다 OnSceneLoaded 가 불리도록 신청합니다.
 
 #if UNITY_EDITOR
         // [보안/개발 전용] 에디터에서 자체 서명 인증서 허용이 켜져 있다면
@@ -271,7 +306,7 @@ public class NetworkManager : MonoBehaviour
         }
     }
 
-    // ===== [15.5단계] 씬이 로드될 때마다 호출되는 함수 =====
+    // ===== 씬이 로드될 때마다 호출되는 함수 =====
     private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
         // 인게임 씬이 로드되었다면
@@ -286,7 +321,7 @@ public class NetworkManager : MonoBehaviour
         }
     }
 
-    // ===== [15.5단계] 아레나에 들어갈 때: 내 캐릭터와 경계선을 만듭니다 =====
+    // ===== 아레나에 들어갈 때: 내 캐릭터와 경계선을 만듭니다 =====
     private void EnterArena()
     {
         if (arenaReady) // 이미 만들어져 있다면
@@ -331,7 +366,7 @@ public class NetworkManager : MonoBehaviour
         }
     }
 
-    // ===== [15.5단계] 아레나를 벗어날 때: 만들어 둔 오브젝트 참조와 보관함을 모두 비웁니다 =====
+    // ===== 아레나를 벗어날 때: 만들어 둔 오브젝트 참조와 보관함을 모두 비웁니다 =====
     private void LeaveArena()
     {
         arenaReady = false;      // 아레나가 준비되지 않은 상태로 되돌립니다.
@@ -408,7 +443,7 @@ public class NetworkManager : MonoBehaviour
         }
 #endif
 
-        // [15.5단계] 웹소켓이 열려서 인게임 씬으로 넘어가야 한다면
+        // 웹소켓이 열려서 인게임 씬으로 넘어가야 한다면
         if (pendingLoadGameScene)
         {
             pendingLoadGameScene = false; // 한 번만 처리하기 위해 표시를 끕니다.
@@ -447,7 +482,10 @@ public class NetworkManager : MonoBehaviour
                 tickAccumulator = 0f; // 밀린 시간은 버립니다.
             }
             HandleAttackInput(); // 공격 입력(마우스/스페이스)을 처리합니다.
-            HandleCardKeys();    // 카드 선택 키(1, 2, 3)를 처리합니다.
+            if (enableLegacyCardKeys) // [16단계] 옛 방식 카드 키 처리가 켜져 있을 때만
+            {
+                HandleCardKeys();     // 카드 선택 키(1, 2, 3)를 처리합니다. (기본은 HUD 가 처리합니다)
+            }
         }
 
         // 아레나가 준비되어 있다면 화면 갱신 작업을 합니다.
@@ -473,7 +511,7 @@ public class NetworkManager : MonoBehaviour
         }
     }
 
-    // ===== [15.5단계] OnGUI: 씬별 임시 UI (정식 Canvas UI 는 다음 단계에서 만듭니다) =====
+    // ===== OnGUI: 씬별 임시 UI (Title/Lobby 는 다음 단계에서 교체합니다. 인게임 HUD 는 BattleHUDManager 가 담당합니다) =====
     private void OnGUI()
     {
         string sceneName = SceneManager.GetActiveScene().name; // 지금 열려 있는 씬의 이름입니다.
@@ -521,43 +559,17 @@ public class NetworkManager : MonoBehaviour
             return; // 이 씬의 UI 는 여기까지입니다.
         }
 
-        // ----- 인게임 씬 -----
-        if (sceneName == gameSceneName)
-        {
-            StringBuilder sb = new StringBuilder();                                      // 화면에 쓸 글자를 모읍니다.
-            sb.AppendLine("HP " + myHp.ToString("F0") + " / " + myMaxHp.ToString("F0") + (myIsDead ? "  [사망]" : "")); // 체력과 사망 표시입니다.
-            sb.AppendLine("Lv " + myLevel + "  EXP " + myExp + " / " + myNextExp);         // 레벨과 경험치입니다.
-            sb.AppendLine("Phase " + phase + "  Time " + matchTime.ToString("F1") + "s  속도배율 x" + currentMult.ToString("F2")); // 페이즈, 시간, 배율입니다.
-            sb.AppendLine("Cards: " + myCardsText);                                       // 가진 카드입니다.
-            if (pendingChoices != null)                                                   // 고르지 않은 선택지가 있다면
-            {
-                sb.AppendLine("레벨업! 숫자키로 선택: " + string.Join(" / ", pendingChoices)); // 안내합니다.
-            }
-            if (matchEnded)                                                               // 매치가 끝났다면
-            {
-                sb.AppendLine("매치 종료");                                                // 표시합니다.
-            }
-            GUI.Label(new Rect(10, 10, 600, 140), sb.ToString());                         // 왼쪽 위에 글자를 그립니다.
-
-            // 매치가 끝났다면 로비 복귀 버튼을 보여 줍니다.
-            if (matchEnded && !isReturningToLobby)
-            {
-                if (GUI.Button(new Rect(10, 160, 220, 45), "로비로 돌아가기"))
-                {
-                    ReturnToLobby(); // 로비로 돌아갑니다.
-                }
-            }
-        }
+        // [16단계] 인게임 씬의 임시 HUD 글자와 [로비로 돌아가기] 버튼은 제거했습니다. (BattleHUDManager 의 uGUI 가 대신합니다)
     }
 
-    // ===== [15.5단계] 자동 재접속을 해도 되는 상태인지 판단하는 함수 =====
+    // ===== 자동 재접속을 해도 되는 상태인지 판단하는 함수 =====
     private bool ShouldAutoReconnect()
     {
         // 연결되어 있어야 하는 상태이고, 일부러 나간 게 아니고, 매치가 끝나지 않았고, 시작 연결 시도 중이 아니고, 이미 재접속 중이 아니고, 끝내는 중이 아니라면 true 입니다.
         return wantConnection && !isIntentionalDisconnect && !matchEnded && !matchStarting && !isReconnecting && !isQuitting;
     }
 
-    // ===== [15.5단계] 공개 메서드: 로비에서 배틀로얄 매치를 시작합니다 =====
+    // ===== 공개 메서드: 로비에서 배틀로얄 매치를 시작합니다 =====
     // 웹소켓 연결을 시작하고, 연결에 성공(OnOpen)하면 Update 가 Game_BattleRoyale 씬으로 전환합니다.
     public void StartBattleRoyaleMatch()
     {
@@ -576,7 +588,7 @@ public class NetworkManager : MonoBehaviour
         StartCoroutine(StartMatchRoutine()); // 연결 과정을 시작합니다.
     }
 
-    // ===== [15.5단계] 로비에서의 연결 과정: 필요하면 로그인 -> 웹소켓 연결 =====
+    // ===== 로비에서의 연결 과정: 필요하면 로그인 -> 웹소켓 연결 =====
     private IEnumerator StartMatchRoutine()
     {
         bool ready = true; // 연결을 시도할 준비가 되었는지 나타냅니다.
@@ -616,7 +628,7 @@ public class NetworkManager : MonoBehaviour
         // 연결에 성공했다면 OnOpen 이 pendingLoadGameScene 을 켰으므로 Update 가 씬을 전환합니다.
     }
 
-    // ===== [15.5단계] 공개 메서드: 매치 종료 후 로비로 돌아갑니다 =====
+    // ===== 공개 메서드: 매치 종료 후 로비로 돌아갑니다 =====
     // 자동 재접속을 막고, 웹소켓을 정상 종료한 뒤 LobbyScene 으로 전환합니다. (sessionToken 과 MyPlayerId 는 유지됩니다)
     public async void ReturnToLobby()
     {
@@ -649,7 +661,7 @@ public class NetworkManager : MonoBehaviour
         isReturningToLobby = false;       // 돌아가는 작업이 끝났습니다.
     }
 
-    // ===== [15.5단계] 타이틀 씬: 로그인 후 로비로 넘어가는 과정 =====
+    // ===== 타이틀 씬: 로그인 후 로비로 넘어가는 과정 =====
     private IEnumerator TitleLoginRoutine()
     {
         isTitleLogging = true;       // 로그인 시도 중이라고 표시합니다.
@@ -668,7 +680,7 @@ public class NetworkManager : MonoBehaviour
         }
     }
 
-    // ===== [15.5단계] 로비 등을 직접 열었을 때: 로그인만 하고 대기하는 과정 =====
+    // ===== 로비 등을 직접 열었을 때: 로그인만 하고 대기하는 과정 =====
     private IEnumerator LoginOnlyRoutine()
     {
         bool ok = false;                                   // 로그인 성공 여부입니다.
@@ -679,7 +691,7 @@ public class NetworkManager : MonoBehaviour
         }
     }
 
-    // ===== [15.5단계] 에디터 단독 테스트: 인게임 씬에서 바로 시작했을 때 로그인 + 웹소켓 연결을 연속 실행합니다 =====
+    // ===== 에디터 단독 테스트: 인게임 씬에서 바로 시작했을 때 로그인 + 웹소켓 연결을 연속 실행합니다 =====
     private IEnumerator DirectGameStartRoutine()
     {
         if (IsLoggedIn) // 이미 로그인된 상태라면 (정상적으로 씬을 넘어온 경우)
@@ -701,7 +713,7 @@ public class NetworkManager : MonoBehaviour
         }
     }
 
-    // ===== [15.5단계] 로그인을 여러 번 재시도하는 도우미 (웹소켓은 연결하지 않습니다) =====
+    // ===== 로그인을 여러 번 재시도하는 도우미 (웹소켓은 연결하지 않습니다) =====
     private IEnumerator LoginWithRetry(Action<bool> onDone)
     {
         for (int attempt = 1; attempt <= maxReconnectAttempts; attempt++) // 최대 시도 횟수만큼 반복합니다.
@@ -740,10 +752,12 @@ public class NetworkManager : MonoBehaviour
         currentMult = 1f;               // 이동 배율을 기본값으로 되돌립니다.
         myIsDead = false;               // 사망 표시를 지웁니다.
         matchEnded = false;             // 매치 종료 표시를 지웁니다.
+        lastMatchEnd = null;            // [16단계] 지난 매치 결과도 지웁니다.
         pendingChoices = null;          // 카드 선택 대기를 지웁니다. (서버가 재접속 때 다시 보내 줍니다)
         myHp = 0f; myMaxHp = 0f;        // HUD 체력 값을 비웁니다.
         myLevel = 0; myExp = 0; myNextExp = 0; // HUD 성장 값을 비웁니다.
         myCardsText = "";               // HUD 카드 글자를 비웁니다.
+        Array.Clear(myCardLevels, 0, myCardLevels.Length); // [16단계] 카드 레벨 10칸을 모두 0 으로 비웁니다.
         phase = 0; matchTime = 0f;      // HUD 페이즈와 시간을 비웁니다.
         ClearGemViews();                // 보석을 지웁니다. (서버가 재접속 때 현재 보석을 다시 보내 줍니다)
     }
@@ -842,6 +856,11 @@ public class NetworkManager : MonoBehaviour
             return;
         }
         bool mouseHeld = Input.GetMouseButton(0);          // 마우스 왼쪽 버튼을 누르고 있는지 확인합니다.
+        // [16단계] 마우스가 UI(버튼, 팝업 등) 위에 있다면 클릭은 UI 조작이므로 공격으로 보내지 않습니다.
+        if (mouseHeld && EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())
+        {
+            mouseHeld = false;                             // 이번 클릭은 공격이 아닙니다.
+        }
         bool spaceHeld = Input.GetKey(KeyCode.Space);      // 스페이스바를 누르고 있는지 확인합니다.
         if (!mouseHeld && !spaceHeld)                      // 둘 다 안 눌렀다면
         {
@@ -890,7 +909,7 @@ public class NetworkManager : MonoBehaviour
         return d.normalized;                                               // 길이 1 로 정리해서 돌려줍니다.
     }
 
-    // ===== 레벨업 카드 선택 키(1, 2, 3)를 처리하는 함수 =====
+    // ===== 레벨업 카드 선택 키(1, 2, 3)를 처리하는 함수 (옛 방식. 기본은 꺼져 있고 HUD 가 대신 처리합니다) =====
     private void HandleCardKeys()
     {
         if (pendingChoices == null) // 고를 카드가 없다면
@@ -907,9 +926,13 @@ public class NetworkManager : MonoBehaviour
         }
     }
 
-    // ===== 카드 선택을 서버로 보내는 함수입니다. (나중에 UI 버튼에서 호출하세요) =====
+    // ===== 카드 선택을 서버로 보내는 공개 함수입니다. (HUD 의 카드 버튼과 단축키가 호출합니다) =====
     public void SendSelectCard(int index)
     {
+        if (pendingChoices == null || index < 0 || index >= pendingChoices.Count) // [16단계] 고를 수 없는 상태나 범위 밖이면
+        {
+            return;                                                  // 보내지 않습니다.
+        }
         ClientMessage msg = new ClientMessage { SelectCard = new SelectCard { CardIndex = index } }; // 카드 순번을 포장합니다.
         SendBytes(msg.ToByteArray());                                                                // 서버로 보냅니다.
         Debug.Log("[카드 선택] " + index + "번 카드를 선택했습니다.");                                   // 기록을 남깁니다.
@@ -1211,7 +1234,7 @@ public class NetworkManager : MonoBehaviour
         {
             Debug.Log("[WebSocket] 서버 인증 통과 및 실시간 연결 성공!");
             connectionJustOpened = true;  // 예측 상태 초기화를 요청합니다. (실제 처리는 Update 에서 합니다)
-            pendingLoadGameScene = true;  // [15.5단계] 인게임 씬으로 넘어가야 한다고 표시합니다. (이미 인게임 씬이면 Update 가 무시합니다)
+            pendingLoadGameScene = true;  // 인게임 씬으로 넘어가야 한다고 표시합니다. (이미 인게임 씬이면 Update 가 무시합니다)
             OnConnected?.Invoke();        // 연결 성공을 알립니다.
         };
 
@@ -1382,7 +1405,7 @@ public class NetworkManager : MonoBehaviour
     // ===== 서버에서 받은 패킷 처리 (ServerMessage 포장지를 열어서 종류별로 나눕니다) =====
     private void HandleServerMessage(byte[] bytes)
     {
-        // [15.5단계] 아레나가 아직 준비되지 않았다면 (씬 전환 중) 나중에 처리하도록 임시 보관합니다.
+        // 아레나가 아직 준비되지 않았다면 (씬 전환 중) 나중에 처리하도록 임시 보관합니다.
         if (!arenaReady)
         {
             if (pendingMessages.Count < maxPendingMessages) // 보관함에 자리가 있다면
@@ -1493,12 +1516,13 @@ public class NetworkManager : MonoBehaviour
         gemViews.Clear();                                          // 보관함을 비웁니다.
     }
 
-    // ===== 레벨업 카드 선택지 처리 (나에게만 옵니다. UI 는 다음 단계) =====
+    // ===== 레벨업 카드 선택지 처리 (나에게만 옵니다. 화면은 BattleHUDManager 가 그립니다) =====
     private void HandleLevelUpChoices(LevelUpChoices c)
     {
         if (c.TargetPlayerId != MyPlayerId) return;         // 내 것이 아니면 무시합니다. (서버가 본인에게만 보내지만 한 번 더 확인합니다)
         pendingChoices = new List<string>(c.CardIds);       // 카드 후보 목록을 기억합니다. (순서가 곧 카드 번호입니다)
-        Debug.Log("[레벨업] 카드 선택지: " + string.Join(", ", pendingChoices) + "  (숫자키 1~3 으로 선택, 10초 안에 안 고르면 0번 자동 선택)");
+        levelUpChoiceStartTime = Time.time;                 // [16단계] 선택지를 받은 시각을 기록합니다. (10초 게이지 계산용)
+        Debug.Log("[레벨업] 카드 선택지: " + string.Join(", ", pendingChoices) + "  (10초 안에 안 고르면 0번 자동 선택)");
         OnLevelUpChoices?.Invoke(pendingChoices);           // UI 가 구독할 수 있게 알립니다.
     }
 
@@ -1506,6 +1530,8 @@ public class NetworkManager : MonoBehaviour
     private void HandleMatchEnd(MatchEnd end)
     {
         matchEnded = true;                                   // 매치가 끝났다고 표시합니다. (이후 예측 이동을 멈추고, 연결이 끊겨도 자동 재접속을 하지 않습니다)
+        lastMatchEnd = end;                                  // [16단계] 결과를 보관합니다. (HUD 가 늦게 켜져도 그릴 수 있게)
+        pendingChoices = null;                               // [16단계] 고르지 않은 카드 선택지가 있어도 비웁니다. (레벨업 팝업이 닫힙니다)
         Debug.Log("[매치 종료] 우승자 = " + end.WinnerId);   // 우승자를 기록합니다.
         foreach (RankEntry r in end.Rankings)                // 순위표를 기록합니다.
         {
@@ -1544,6 +1570,10 @@ public class NetworkManager : MonoBehaviour
                 myHp = p.Hp; myMaxHp = p.MaxHp;                                 // 체력입니다.
                 myLevel = p.Level; myExp = p.Exp; myNextExp = p.NextExp;        // 레벨과 경험치입니다.
                 myCardsText = string.Join(",", p.ActiveCards);                  // 카드 목록 글자입니다.
+                for (int ci = 0; ci < myCardLevels.Length; ci++)                // [16단계] 카드 10칸을 모두 살펴봅니다.
+                {
+                    myCardLevels[ci] = (p.CardLevels != null && ci < p.CardLevels.Count) ? p.CardLevels[ci] : 0; // 서버가 준 레벨을 복사합니다. (없으면 0)
+                }
                 ReconcileWithServer(pos, p.LastProcessedSeq);                   // 서버가 확정한 내 위치로 재조정합니다.
                 continue;                                                       // 상대 캐릭터 처리는 하지 않습니다.
             }

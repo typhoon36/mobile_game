@@ -2,6 +2,7 @@
   "dependencies": {
     "com.borodar.rainbow-folders": "https://github.com/Borod4r/Rainbow-Folders-2.git?path=Assets/Plugins/Borodar/RainbowFolders",
     "com.endel.nativewebsocket": "https://github.com/endel/NativeWebSocket.git#upm-2",
+    "com.unity.2d.sprite": "1.0.0",
     "com.unity.ai.inference": "2.6.1",
     "com.unity.ai.navigation": "2.0.17",
     "com.unity.collab-proxy": "2.15.0",

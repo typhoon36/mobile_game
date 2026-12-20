@@ -240,10 +240,13 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 347311582c853b944991ccc4fb9768bf, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::NetworkManager
+  titleSceneName: TitleScene
+  lobbySceneName: LobbyScene
+  gameSceneName: Game_BattleRoyale
   httpBaseUrl: http://localhost:8080
   wsUrl: ws://localhost:8080/ws
   allowSelfSignedInEditor: 1
-  myCharacter: {fileID: 0}
+  myCharacterPrefab: {fileID: 0}
   moveSpeed: 5
   mapLimit: 40
   fixedTickInterval: 0.05
@@ -252,6 +255,8 @@ MonoBehaviour:
   hardSnapDistance: 3
   offsetDecay: 12
   attackSendInterval: 0.1
+  levelUpChoiceSeconds: 10
+  enableLegacyCardKeys: 0
   followCamera: 1
   cameraOffset: {x: 0, y: 35, z: -18}
   enableCheatTestKeys: 1
