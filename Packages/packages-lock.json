@@ -14,6 +14,12 @@
       "dependencies": {},
       "hash": "c612a4fef60f2ae57614b73202d2d261ba56aa3e"
     },
+    "com.unity.2d.sprite": {
+      "version": "1.0.0",
+      "depth": 0,
+      "source": "builtin",
+      "dependencies": {}
+    },
     "com.unity.ai.inference": {
       "version": "2.6.1",
       "depth": 0,
