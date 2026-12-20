@@ -245,12 +245,26 @@ MonoBehaviour:
   allowSelfSignedInEditor: 1
   myCharacter: {fileID: 0}
   moveSpeed: 5
-  sendInterval: 0.1
+  mapLimit: 40
+  fixedTickInterval: 0.05
+  maxCatchUpTicks: 5
+  reconcileTolerance: 0.05
+  hardSnapDistance: 3
+  offsetDecay: 12
+  attackSendInterval: 0.1
+  followCamera: 1
+  cameraOffset: {x: 0, y: 35, z: -18}
   enableCheatTestKeys: 1
   speedHackMultiplier: 3
-  teleportCheatDistance: 50
   otherPlayerPrefab: {fileID: 0}
+  mobBoxPrefab: {fileID: 0}
+  mobDronePrefab: {fileID: 0}
+  mobBossPrefab: {fileID: 0}
+  projectilePrefab: {fileID: 0}
+  gemPrefab: {fileID: 0}
   otherPlayerLerpSpeed: 15
+  mobLerpSpeed: 15
+  projectileLerpSpeed: 30
   maxReconnectAttempts: 8
   baseReconnectDelay: 1
   maxReconnectDelay: 15
