@@ -122,6 +122,12 @@ public class WorldHealthBar : MonoBehaviour
         if (canvas != null) canvas.enabled = false;            // 처음에는 숨깁니다.
     }
 
+    // ===== [18단계] 체력바 높이를 나중에 바꿉니다 (엔티티 종류별 오프셋 적용용) =====
+    public void SetHeightOffset(float height)
+    {
+        heightOffset = height;                                 // 새 높이를 기억합니다.
+    }
+
     // ===== 체력바 색을 정합니다 =====
     public void SetColor(Color c)
     {
