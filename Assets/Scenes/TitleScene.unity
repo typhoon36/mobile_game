@@ -1046,8 +1046,8 @@ MonoBehaviour:
   lobbySceneName: LobbyScene
   gameSceneName: Game_BattleRoyale
   autoLoginOnTitle: 0
-  httpBaseUrl: http://localhost:8080
-  wsUrl: ws://localhost:8080/ws
+  httpBaseUrl: https://localhost
+  wsUrl: ws://localhost/ws
   allowSelfSignedInEditor: 1
   myCharacterPrefab: {fileID: 0}
   moveSpeed: 5
@@ -1058,10 +1058,22 @@ MonoBehaviour:
   hardSnapDistance: 3
   offsetDecay: 12
   attackSendInterval: 0.1
+  aimIndicatorLength: 8
+  aimIndicatorColor: {r: 1, g: 1, b: 0.3, a: 0.85}
   levelUpChoiceSeconds: 10
   enableLegacyCardKeys: 0
   followCamera: 1
   cameraOffset: {x: 0, y: 35, z: -18}
+  spectateFollowSpeed: 8
+  healthBarPrefab: {fileID: 3639879442998053036, guid: 08770238c3165a9499c73285ac05ea23, type: 3}
+  playerBarHeight: 1.8
+  playerBarWidth: 3
+  mobBarWidth: 2.4
+  bossBarWidth: 5
+  myBarColor: {r: 0.25, g: 0.9, b: 0.3, a: 1}
+  enemyBarColor: {r: 0.95, g: 0.2, b: 0.2, a: 1}
+  mobBarColor: {r: 1, g: 0.6, b: 0.1, a: 1}
+  bossBarColor: {r: 0.65, g: 0.25, b: 0.95, a: 1}
   enableCheatTestKeys: 1
   speedHackMultiplier: 3
   otherPlayerPrefab: {fileID: 0}

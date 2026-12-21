@@ -4,9 +4,9 @@ using System.Collections.Generic;   // List(목록) 도구입니다.
 using GameProtocol;                 // MatchEnd, RankEntry 같은 패킷 양식입니다.
 using UnityEngine;                  // 유니티의 기본 도구입니다.
 using UnityEngine.UI;               // uGUI(Image, Slider, Button) 도구입니다.
-using TMPro;                        // TextMeshProUGUI 도구입니다.
+using TMPro;                        // TextMeshProUGUI, TMP_Text 도구입니다.
 
-// 인게임 화면(Canvas)의 HUD, 레벨업 카드 팝업, 매치 결과 팝업을 담당하는 스크립트입니다.
+// 인게임 화면(Canvas)의 HUD, 레벨업 카드 팝업, 매치 결과 팝업, 관전 UI 를 담당하는 스크립트입니다.
 // Game_BattleRoyale 씬의 Canvas 아래 "항상 켜져 있는" 오브젝트(예: HUD_Root)에 붙이세요.
 public class BattleHUDManager : MonoBehaviour
 {
@@ -14,9 +14,9 @@ public class BattleHUDManager : MonoBehaviour
     [Serializable]
     public class CardChoiceUI
     {
-        public Button button;      // 카드 전체를 누르는 버튼입니다.
-        public Image frame;        // 카드 배경 프레임 이미지입니다. (없어도 됩니다)
-        public Image icon;         // 카드 아이콘 이미지입니다.
+        public Button button;                 // 카드 전체를 누르는 버튼입니다.
+        public Image frame;                   // 카드 배경 프레임 이미지입니다. (없어도 됩니다)
+        public Image icon;                    // 카드 아이콘 이미지입니다.
         public TextMeshProUGUI nameText;      // 카드 이름 글자입니다.
         public TextMeshProUGUI descText;      // 효과 설명 글자입니다.
         public TextMeshProUGUI levelText;     // 레벨 변화 글자입니다. (Lv.0 → Lv.1)
@@ -49,9 +49,15 @@ public class BattleHUDManager : MonoBehaviour
     [SerializeField] private RectTransform cardSlotContainer; // 슬롯들이 들어갈 부모입니다. (HorizontalLayoutGroup 을 붙여 두세요)
     [SerializeField] private float cardSlotSize = 72f;        // 슬롯 한 칸의 크기(픽셀)입니다.
 
-    [Header("사망 안내")]
-    [SerializeField] private GameObject deathBanner;          // 사망 안내 배너 오브젝트입니다.
+    [Header("사망 안내와 관전")]
+    [SerializeField] private GameObject deathBanner;          // 사망 안내 배너 오브젝트입니다. (관전 버튼들을 자식으로 두세요)
     [SerializeField] private TextMeshProUGUI deathBannerText;  // 사망 안내 글자입니다. (비워 두어도 됩니다)
+    [SerializeField] private TMP_Text spectateTargetText;     // "관전 중: 플레이어 3" 글자입니다. (없어도 됩니다)
+    [SerializeField] private Button spectatePrevButton;       // [이전 플레이어] 버튼입니다. (없어도 됩니다)
+    [SerializeField] private Button spectateNextButton;       // [다음 플레이어] 버튼입니다. (없어도 됩니다)
+
+    [Header("가상 조이스틱]")]
+    [SerializeField] private GameObject joystickRoot;         // 두 조이스틱을 묶은 부모입니다. 매치가 끝나면 꺼서 결과 팝업을 가리지 않게 합니다. (없어도 됩니다)
 
     // ===== 레벨업 팝업 요소 =====
     [Header("레벨업 팝업 (LevelUpPanel)")]
@@ -99,6 +105,7 @@ public class BattleHUDManager : MonoBehaviour
     private readonly int[] shownSlotLevels = new int[10];        // 슬롯에 마지막으로 표시한 레벨입니다. (바뀔 때만 갱신)
     private int shownChoiceCount = 0;                            // 지금 팝업에 보이는 카드 수입니다.
     private readonly List<GameObject> rankRows = new List<GameObject>(); // 코드로 만든 순위표 줄들입니다.
+    private long shownSpectateId = -1;                           // [17단계] 관전 글자에 마지막으로 표시한 대상 번호입니다. (바뀔 때만 글자를 만듭니다)
 
     // ===== Awake: 처음 한 번 준비 작업을 합니다 =====
     private void Awake()
@@ -120,6 +127,8 @@ public class BattleHUDManager : MonoBehaviour
         {
             returnToLobbyButton.onClick.AddListener(OnReturnToLobbyClicked); // 클릭하면 로비로 돌아가게 합니다.
         }
+        if (spectatePrevButton != null) spectatePrevButton.onClick.AddListener(OnSpectatePrevClicked); // [17단계] 이전 관전 버튼을 연결합니다.
+        if (spectateNextButton != null) spectateNextButton.onClick.AddListener(OnSpectateNextClicked); // [17단계] 다음 관전 버튼을 연결합니다.
         if (levelUpPanel != null) levelUpPanel.SetActive(false);   // 레벨업 팝업은 처음에 숨깁니다.
         if (matchEndPanel != null) matchEndPanel.SetActive(false); // 결과 팝업도 처음에 숨깁니다.
         if (deathBanner != null) deathBanner.SetActive(false);     // 사망 배너도 처음에 숨깁니다.
@@ -198,11 +207,47 @@ public class BattleHUDManager : MonoBehaviour
         {
             bool showDeath = nm.IsMyDead && !nm.IsMatchEnded;              // 죽었고 매치가 안 끝났을 때만 보여 줍니다.
             if (deathBanner.activeSelf != showDeath) deathBanner.SetActive(showDeath); // 바뀔 때만 켜고 끕니다.
-            if (showDeath && deathBannerText != null)                      // 보여 줄 때 글자를 정합니다.
+            if (showDeath)                                                 // 보여 줄 때
             {
-                deathBannerText.text = "사망했습니다 (관전 모드 / 매치 종료 대기)";
+                if (deathBannerText != null)                               // 안내 글자가 있다면
+                {
+                    deathBannerText.text = "사망했습니다 (관전 모드 / 매치 종료 대기)";
+                }
+                UpdateSpectateUI();                                        // [17단계] 관전 대상 글자와 버튼 상태를 갱신합니다.
             }
         }
+
+        if (joystickRoot != null)                                          // [17단계] 조이스틱 부모가 연결되어 있다면
+        {
+            bool showStick = !nm.IsMatchEnded;                             // 매치가 끝나면 조이스틱을 숨깁니다.
+            if (joystickRoot.activeSelf != showStick) joystickRoot.SetActive(showStick); // 바뀔 때만 켜고 끕니다.
+        }
+    }
+
+    // [17단계] 관전 대상 글자와 [이전]/[다음] 버튼 상태를 갱신합니다.
+    private void UpdateSpectateUI()
+    {
+        long targetId = nm.SpectateTargetId;                               // 지금 관전 중인 플레이어 번호입니다.
+        if (spectateTargetText != null && targetId != shownSpectateId)     // 글자가 있고 대상이 바뀌었을 때만
+        {
+            shownSpectateId = targetId;                                    // 표시한 번호를 기억합니다.
+            spectateTargetText.text = targetId != 0 ? "관전 중: 플레이어 " + targetId : "관전할 대상이 없습니다"; // 글자를 만듭니다.
+        }
+        bool canSwitch = nm.SpectateCandidateCount > 1;                    // 관전할 사람이 2명 이상이어야 전환이 의미 있습니다.
+        if (spectatePrevButton != null && spectatePrevButton.interactable != canSwitch) spectatePrevButton.interactable = canSwitch; // 이전 버튼 상태입니다.
+        if (spectateNextButton != null && spectateNextButton.interactable != canSwitch) spectateNextButton.interactable = canSwitch; // 다음 버튼 상태입니다.
+    }
+
+    // [17단계] [이전 플레이어] 버튼을 눌렀을 때 호출됩니다.
+    private void OnSpectatePrevClicked()
+    {
+        if (nm != null) nm.SpectatePrev();                                 // 관전 대상을 이전 사람으로 바꿉니다.
+    }
+
+    // [17단계] [다음 플레이어] 버튼을 눌렀을 때 호출됩니다.
+    private void OnSpectateNextClicked()
+    {
+        if (nm != null) nm.SpectateNext();                                 // 관전 대상을 다음 사람으로 바꿉니다.
     }
 
     // 페이즈 번호를 화면에 보여 줄 이름으로 바꿉니다.
