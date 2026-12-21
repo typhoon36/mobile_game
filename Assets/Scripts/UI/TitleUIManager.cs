@@ -1,0 +1,158 @@
+// ===== 이 스크립트가 가져다 쓸 도구(라이브러리) 목록입니다 =====
+using TMPro;                        // TextMeshPro (TextMeshProUGUI, TMP_InputField) 도구입니다.
+using UnityEngine;                  // 유니티의 기본 도구입니다.
+using UnityEngine.UI;               // Button 도구입니다.
+
+// TitleScene 의 Canvas 를 담당하는 스크립트입니다. Canvas 아래 항상 켜져 있는 오브젝트(예: TitleUI_Root)에 붙이세요.
+public class TitleUIManager : MonoBehaviour
+{
+    // ===== 화면 요소 (Inspector 에서 연결합니다) =====
+    [Header("화면 요소 (모두 TextMeshPro 기반)")]
+    [SerializeField] private TextMeshProUGUI titleText;               // 게임 타이틀 글자입니다.
+    [SerializeField] private TMP_InputField nicknameInput;     // 닉네임 입력칸입니다.
+    [SerializeField] private Button connectButton;             // [서버 접속] 버튼입니다.
+    [SerializeField] private TextMeshProUGUI connectButtonLabel;      // 버튼 안의 글자입니다. (비워 두어도 됩니다)
+    [SerializeField] private TextMeshProUGUI statusText;              // 접속 상태와 오류 안내 글자입니다.
+
+    // ===== 설정 =====
+    [Header("설정")]
+    [SerializeField] private string gameTitle = "PROJECT ARENA ROGUE"; // 타이틀에 보여 줄 게임 이름입니다.
+    [SerializeField] private int minNicknameLength = 2;        // 닉네임 최소 글자 수입니다.
+    [SerializeField] private int maxNicknameLength = 12;       // 닉네임 최대 글자 수입니다. (NetworkManager 와 같게 12)
+    [SerializeField] private Color normalColor = new Color(0.85f, 0.92f, 1f, 1f); // 일반 안내 글자 색입니다.
+    [SerializeField] private Color errorColor = new Color(1f, 0.4f, 0.4f, 1f);    // 오류 안내 글자 색입니다.
+    [SerializeField] private Color okColor = new Color(0.5f, 1f, 0.6f, 1f);       // 성공 안내 글자 색입니다.
+
+    // ===== 내부 변수 =====
+    private string inputError = "";                            // 닉네임 검사에서 나온 오류 문구입니다. (비어 있으면 오류 없음)
+
+    // ===== Awake: 처음 한 번 준비합니다 =====
+    private void Awake()
+    {
+        if (titleText != null) titleText.text = gameTitle;     // 타이틀 글자를 정합니다.
+        if (nicknameInput != null)                             // 입력칸이 있다면
+        {
+            nicknameInput.characterLimit = maxNicknameLength;  // 최대 글자 수를 제한합니다.
+            nicknameInput.onValueChanged.AddListener(OnNicknameChanged); // 글자를 고치면 오류 문구를 지웁니다.
+            nicknameInput.onSubmit.AddListener(OnNicknameSubmit);        // 입력칸에서 Enter 를 누르면 접속합니다.
+        }
+        if (connectButton != null)                             // 버튼이 있다면
+        {
+            connectButton.onClick.AddListener(OnConnectClicked); // 클릭하면 접속을 시작합니다.
+        }
+    }
+
+    // ===== Start: 저장된 닉네임을 입력칸에 채웁니다 =====
+    private void Start()
+    {
+        NetworkManager nm = NetworkManager.Instance;           // 네트워크 담당자입니다.
+        if (nm != null && nicknameInput != null && !string.IsNullOrEmpty(nm.Nickname)) // 저장된 닉네임이 있다면
+        {
+            nicknameInput.text = nm.Nickname;                  // 입력칸에 미리 넣어 둡니다.
+        }
+    }
+
+    // ===== Update: 매 프레임 상태 문구와 버튼 상태를 갱신합니다 =====
+    private void Update()
+    {
+        NetworkManager nm = NetworkManager.Instance;           // 네트워크 담당자입니다.
+
+        // 네트워크 담당자가 없다면 (TitleScene 에 NetworkManager 를 두지 않은 경우)
+        if (nm == null)
+        {
+            SetStatus("NetworkManager 가 없습니다. TitleScene 에 배치해 주세요.", errorColor); // 안내합니다.
+            SetInteractable(false, false);                     // 버튼과 입력칸을 모두 막습니다.
+            return;
+        }
+
+        // 로그인 시도 중이라면
+        if (nm.IsTitleLogging)
+        {
+            SetStatus("서버에 접속 중... (" + nm.LoginAttempt + " / " + nm.MaxLoginAttempts + ")", normalColor); // 몇 번째 시도인지 보여 줍니다.
+            SetInteractable(false, false);                     // 중복 클릭을 막습니다.
+            SetButtonLabel("접속 중...");                       // 버튼 글자를 바꿉니다.
+            return;
+        }
+
+        // 로그인에 성공했다면 (곧 로비 씬으로 넘어갑니다)
+        if (nm.IsLoggedIn)
+        {
+            SetStatus("접속 성공! 로비로 이동합니다.", okColor);  // 성공 안내입니다.
+            SetInteractable(false, false);                     // 더 누를 필요가 없습니다.
+            SetButtonLabel("이동 중...");                       // 버튼 글자를 바꿉니다.
+            return;
+        }
+
+        // 여기부터는 "아직 접속 전" 또는 "접속 실패" 상태입니다.
+        SetInteractable(true, true);                           // 버튼과 입력칸을 켭니다.
+        SetButtonLabel(nm.LoginFailedFinal ? "다시 접속" : "서버 접속"); // 실패했다면 재시도 글자로 바꿉니다.
+
+        if (!string.IsNullOrEmpty(inputError))                 // 닉네임 오류가 있다면
+        {
+            SetStatus(inputError, errorColor);                 // 그것을 먼저 보여 줍니다.
+        }
+        else if (nm.LoginFailedFinal)                          // 로그인을 모두 실패했다면
+        {
+            SetStatus("서버에 접속하지 못했습니다. 서버 상태와 주소를 확인한 뒤 다시 시도하세요.", errorColor); // 실패 안내입니다.
+        }
+        else                                                   // 평소 상태라면
+        {
+            SetStatus("닉네임을 입력하고 [서버 접속]을 눌러 주세요.", normalColor); // 기본 안내입니다.
+        }
+    }
+
+    // ===== 입력칸 글자가 바뀌면 오류 문구를 지웁니다 =====
+    private void OnNicknameChanged(string value)
+    {
+        inputError = "";                                       // 오류 문구를 비웁니다.
+    }
+
+    // ===== 입력칸에서 Enter 를 눌렀을 때 =====
+    private void OnNicknameSubmit(string value)
+    {
+        OnConnectClicked();                                    // 버튼을 누른 것과 같게 처리합니다.
+    }
+
+    // ===== [서버 접속] 버튼을 눌렀을 때 =====
+    private void OnConnectClicked()
+    {
+        NetworkManager nm = NetworkManager.Instance;           // 네트워크 담당자입니다.
+        if (nm == null || nm.IsTitleLogging) return;           // 없거나 이미 접속 중이면 무시합니다.
+
+        string nick = nicknameInput != null ? nicknameInput.text.Trim() : ""; // 입력한 닉네임의 앞뒤 공백을 지웁니다.
+        if (nick.Length < minNicknameLength)                   // 너무 짧다면
+        {
+            inputError = "닉네임은 " + minNicknameLength + "자 이상 입력해 주세요."; // 오류를 남깁니다.
+            return;
+        }
+        if (nick.Length > maxNicknameLength)                   // 너무 길다면 (보통 characterLimit 때문에 없습니다)
+        {
+            inputError = "닉네임은 " + maxNicknameLength + "자 이하로 입력해 주세요."; // 오류를 남깁니다.
+            return;
+        }
+        inputError = "";                                       // 통과했으니 오류를 지웁니다.
+        nm.BeginTitleLogin(nick);                              // 닉네임을 저장하고 로그인을 시작합니다. (성공하면 LobbyScene 으로 자동 전환)
+    }
+
+    // ===== 공통 도우미들 =====
+    // 안내 글자와 색을 정합니다.
+    private void SetStatus(string message, Color color)
+    {
+        if (statusText == null) return;                        // 글자 칸이 없으면 끝냅니다.
+        statusText.text = message;                             // 내용을 넣습니다.
+        statusText.color = color;                              // 색을 넣습니다.
+    }
+
+    // 버튼과 입력칸을 켜거나 끕니다.
+    private void SetInteractable(bool buttonOn, bool inputOn)
+    {
+        if (connectButton != null) connectButton.interactable = buttonOn; // 버튼 상태입니다.
+        if (nicknameInput != null) nicknameInput.interactable = inputOn;  // 입력칸 상태입니다.
+    }
+
+    // 버튼 안 글자를 바꿉니다.
+    private void SetButtonLabel(string label)
+    {
+        if (connectButtonLabel != null) connectButtonLabel.text = label; // 글자 칸이 있을 때만 바꿉니다.
+    }
+}

@@ -8,6 +8,15 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/SplashScene.unity
     guid: 99c9720ab356a0642a771bea13969a05
+  - enabled: 1
+    path: Assets/Scenes/TitleScene.unity
+    guid: cd28f17d931f38744b893453415f6164
+  - enabled: 1
+    path: Assets/Scenes/LobbyScene.unity
+    guid: 82025551bf9c4de4c8a1365f5a1f9ea0
+  - enabled: 1
+    path: Assets/Scenes/Game_BattleRoyale.unity
+    guid: a8216f785a6519d459ad5f6175bd6344
   m_configObjects:
     com.unity.dt.app-ui: {fileID: 11400000, guid: 1b1c20d82303e4b5781c3ef50ac1449f, type: 2}
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
