@@ -8,11 +8,10 @@
       "hash": "12519ad53d19c02c7255153fb32b0951120c0d17"
     },
     "com.endel.nativewebsocket": {
-      "version": "https://github.com/endel/NativeWebSocket.git#upm-2",
+      "version": "file:com.endel.nativewebsocket",
       "depth": 0,
-      "source": "git",
-      "dependencies": {},
-      "hash": "c612a4fef60f2ae57614b73202d2d261ba56aa3e"
+      "source": "embedded",
+      "dependencies": {}
     },
     "com.unity.2d.sprite": {
       "version": "1.0.0",
@@ -106,6 +105,12 @@
       }
     },
     "com.unity.multiplayer.center": {
+      "version": "3.0.0",
+      "depth": 0,
+      "source": "builtin",
+      "dependencies": {}
+    },
+    "com.unity.multiplayer.playmode": {
       "version": "3.0.0",
       "depth": 0,
       "source": "builtin",

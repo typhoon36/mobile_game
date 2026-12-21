@@ -32,7 +32,7 @@ public class NetworkManager : MonoBehaviour
     // ===== 싱글톤: 게임 전체에서 딱 한 명만 존재하는 네트워크 담당자입니다 =====
     public static NetworkManager Instance { get; private set; }
 
-    // ===== [16.5단계] 서버 방 정원입니다. (서버 maxRoomPlayers 와 같아야 합니다) =====
+    // ===== 서버 방 정원입니다. (서버 maxRoomPlayers 와 같아야 합니다) =====
     public const int MaxRoomPlayers = 6;
 
     // ===== 씬 이름 설정 (Build Settings 의 씬 이름과 똑같아야 합니다) =====
@@ -41,7 +41,7 @@ public class NetworkManager : MonoBehaviour
     [SerializeField] private string lobbySceneName = "LobbyScene";     // 로비(매칭 대기) 씬 이름입니다.
     [SerializeField] private string gameSceneName = "Game_BattleRoyale"; // 인게임 전투 씬 이름입니다.
 
-    // ===== [16.5단계] 타이틀 설정 =====
+    // ===== 타이틀 설정 =====
     [Header("타이틀")]
     [SerializeField] private bool autoLoginOnTitle = false; // 켜면 TitleScene 시작 때 버튼 없이 자동 로그인합니다. (기본은 꺼짐: 닉네임 입력 후 버튼으로 접속)
 
@@ -78,6 +78,11 @@ public class NetworkManager : MonoBehaviour
     [Header("공격 입력")]
     [SerializeField] private float attackSendInterval = 0.1f; // 공격 버튼을 누르고 있을 때 패킷을 보내는 간격(초)입니다. (쿨타임은 서버가 검사합니다)
 
+    // ===== [17단계] 조준선 설정 =====
+    [Header("조준선 (공격 스틱을 드래그할 때 표시)")]
+    [SerializeField] private float aimIndicatorLength = 8f;   // 조준선의 길이(m)입니다.
+    [SerializeField] private Color aimIndicatorColor = new Color(1f, 1f, 0.3f, 0.85f); // 조준선 색입니다.
+
     // ===== 레벨업 카드 선택 설정 =====
     [Header("레벨업 카드 선택 (서버 choiceTimeout 200틱 = 10초와 같아야 합니다)")]
     [SerializeField] private float levelUpChoiceSeconds = 10f;   // 서버가 자동 선택하기까지의 제한시간(초)입니다. (UI 게이지 계산용)
@@ -87,6 +92,19 @@ public class NetworkManager : MonoBehaviour
     [Header("카메라")]
     [SerializeField] private bool followCamera = true;                          // 켜면 Camera.main 이 내 캐릭터를 따라다닙니다.
     [SerializeField] private Vector3 cameraOffset = new Vector3(0f, 35f, -18f); // 내 캐릭터 기준 카메라 위치입니다.
+    [SerializeField] private float spectateFollowSpeed = 8f;                    // [17단계] 관전 중 카메라가 대상을 따라가는 부드러움입니다. (클수록 빠름)
+
+    // ===== [17단계] 월드 체력바 설정 =====
+    [Header("월드 체력바 (프리팹을 비워 두면 코드가 기본 체력바를 만듭니다)")]
+    [SerializeField] private GameObject healthBarPrefab;     // WorldHealthBar 가 붙은 프리팹입니다. (선택)
+    [SerializeField] private float playerBarHeight = 1.8f;   // 플레이어 위치에서 체력바까지의 높이(m)입니다.
+    [SerializeField] private float playerBarWidth = 3f;      // 플레이어 체력바의 월드 가로 길이(m)입니다.
+    [SerializeField] private float mobBarWidth = 2.4f;       // 캡슐/드론 체력바의 월드 가로 길이(m)입니다.
+    [SerializeField] private float bossBarWidth = 5f;        // 보스 체력바의 월드 가로 길이(m)입니다.
+    [SerializeField] private Color myBarColor = new Color(0.25f, 0.9f, 0.3f, 1f);    // 내 체력바 색(초록)입니다.
+    [SerializeField] private Color enemyBarColor = new Color(0.95f, 0.2f, 0.2f, 1f); // 적 플레이어 체력바 색(빨강)입니다.
+    [SerializeField] private Color mobBarColor = new Color(1f, 0.6f, 0.1f, 1f);      // 캡슐/드론 체력바 색(주황)입니다.
+    [SerializeField] private Color bossBarColor = new Color(0.65f, 0.25f, 0.95f, 1f); // 보스 체력바 색(보라)입니다.
 
     // ===== 안티치트 테스트 설정 =====
     [Header("안티치트 테스트용 (출시 빌드에서는 반드시 끄세요)")]
@@ -122,7 +140,7 @@ public class NetworkManager : MonoBehaviour
         get { return websocket != null && websocket.State == WebSocketState.Open; } // 만들어져 있고 상태가 "열림"이면 true 입니다.
     }
 
-    // ===== [16.5단계] 닉네임 (내 기기에만 저장되며 서버로는 보내지 않습니다) =====
+    // ===== 닉네임 (내 기기에만 저장되며 서버로는 보내지 않습니다) =====
     public string Nickname { get; private set; } = "";    // 내가 정한 닉네임입니다. 비어 있으면 아직 정하지 않은 것입니다.
     private const string NicknamePrefsKey = "player_nickname"; // PlayerPrefs 에 저장할 때 쓰는 이름표입니다.
     private const int MaxNicknameLength = 12;             // 닉네임 최대 글자 수입니다.
@@ -137,7 +155,7 @@ public class NetworkManager : MonoBehaviour
         PlayerPrefs.Save();                                                 // 바로 디스크에 씁니다.
     }
 
-    // ===== [16.5단계] 타이틀/로비 UI 가 조회하는 공개 프로퍼티들 =====
+    // ===== 타이틀/로비 UI 가 조회하는 공개 프로퍼티들 =====
     public bool IsTitleLogging { get { return isTitleLogging; } }          // 타이틀에서 로그인 시도 중인지 나타냅니다.
     public bool LoginFailedFinal { get { return loginFailedFinal; } }      // 타이틀 로그인이 모두 실패했는지 나타냅니다.
     public int LoginAttempt { get { return loginAttempt; } }               // 지금 몇 번째 로그인 시도인지입니다.
@@ -173,6 +191,25 @@ public class NetworkManager : MonoBehaviour
         }
     }
 
+    // ===== [17단계] 관전 관련 공개 프로퍼티와 메서드 (BattleHUDManager 가 사용합니다) =====
+    // 지금 관전 중인지 나타냅니다. (아레나가 열려 있고, 내가 죽었고, 매치가 안 끝났을 때)
+    public bool IsSpectating { get { return arenaReady && myIsDead && !matchEnded; } }
+    // 지금 관전 중인 플레이어 번호입니다. (대상이 없으면 0)
+    public long SpectateTargetId { get { return spectateTargetId; } }
+    // 지금 관전할 수 있는(살아 있는) 상대 플레이어 수입니다.
+    public int SpectateCandidateCount
+    {
+        get
+        {
+            FillSpectateCache();            // 살아 있는 상대 목록을 새로 채웁니다.
+            return spectateCache.Count;     // 그 수를 돌려줍니다.
+        }
+    }
+    // 다음 플레이어로 관전 대상을 바꿉니다.
+    public void SpectateNext() { StepSpectate(1); }
+    // 이전 플레이어로 관전 대상을 바꿉니다.
+    public void SpectatePrev() { StepSpectate(-1); }
+
     // ===== 외부에 알려 주는 신호(이벤트) =====
     public event Action<long, Vector3> OnOtherPlayerMoved;   // 다른 플레이어의 위치를 받았을 때 알려 줍니다.
     public event Action<long> OnOtherPlayerEntered;          // 다른 플레이어 캐릭터가 만들어졌을 때 알려 줍니다.
@@ -196,12 +233,13 @@ public class NetworkManager : MonoBehaviour
     // ===== 몬스터 화면 정보 한 칸의 양식 =====
     private sealed class MobView
     {
-        public GameObject go;    // 화면에 있는 몬스터 오브젝트입니다.
-        public Renderer rend;    // 색을 바꾸기 위한 그리기 도구입니다.
-        public Color baseColor;  // 평상시 색입니다.
-        public Vector3 target;   // 서버가 알려 준 최신 위치입니다. (이쪽으로 부드럽게 따라갑니다)
-        public bool fusing;      // 자폭 경고/광폭화 중인지 나타냅니다.
-        public int kind;         // 종류입니다. (1=캡슐, 2=드론, 3=보스)
+        public GameObject go;       // 화면에 있는 몬스터 오브젝트입니다.
+        public Renderer rend;       // 색을 바꾸기 위한 그리기 도구입니다.
+        public Color baseColor;     // 평상시 색입니다.
+        public Vector3 target;      // 서버가 알려 준 최신 위치입니다. (이쪽으로 부드럽게 따라갑니다)
+        public bool fusing;         // 자폭 경고/광폭화 중인지 나타냅니다.
+        public int kind;            // 종류입니다. (1=캡슐, 2=드론, 3=보스)
+        public WorldHealthBar bar;  // [17단계] 이 몬스터 머리 위의 체력바입니다.
     }
 
     // ===== 투사체 화면 정보 한 칸의 양식 =====
@@ -231,12 +269,12 @@ public class NetworkManager : MonoBehaviour
     private bool isReturningToLobby = false;               // 로비 복귀 작업이 진행 중인지 나타냅니다. (버튼 연타 방지)
     private bool isTitleLogging = false;                   // 타이틀 씬에서 로그인 시도 중인지 나타냅니다.
     private bool loginFailedFinal = false;                 // 타이틀 씬에서 로그인을 모두 실패했는지 나타냅니다. (재시도 안내용)
-    private int loginAttempt = 0;                          // [16.5단계] 로그인 재시도 중 현재 몇 번째 시도인지입니다.
+    private int loginAttempt = 0;                          // 로그인 재시도 중 현재 몇 번째 시도인지입니다.
     private bool arenaReady = false;                       // 아레나 오브젝트(내 캐릭터, 경계선)가 만들어져 있는지 나타냅니다.
-    private volatile bool matchCancelRequested = false;    // [16.5단계] 유저가 매칭 취소를 눌렀는지 나타냅니다.
-    private bool isWaitingInLobby = false;                 // [16.5단계] 서버 방에 들어가 로비 씬에서 매치 시작을 기다리는 중인지 나타냅니다.
-    private int lobbyPlayerCount = 0;                      // [16.5단계] 대기 중인 방의 인원입니다. (스냅샷에서 읽습니다)
-    private string lastMatchError = "";                    // [16.5단계] 마지막 매칭 실패 이유입니다.
+    private volatile bool matchCancelRequested = false;    // 유저가 매칭 취소를 눌렀는지 나타냅니다.
+    private bool isWaitingInLobby = false;                 // 서버 방에 들어가 로비 씬에서 매치 시작을 기다리는 중인지 나타냅니다.
+    private int lobbyPlayerCount = 0;                      // 대기 중인 방의 인원입니다. (스냅샷에서 읽습니다)
+    private string lastMatchError = "";                    // 마지막 매칭 실패 이유입니다.
     private readonly List<byte[]> pendingMessages = new List<byte[]>(); // 아레나가 준비되기 전에 도착한 서버 패킷을 임시로 쌓아 두는 곳입니다.
     private const int maxPendingMessages = 256;            // 임시 보관함의 최대 크기입니다.
 
@@ -250,6 +288,7 @@ public class NetworkManager : MonoBehaviour
     private uint nextSeq = 1;                     // 다음에 보낼 입력 순서 번호입니다. (1부터 시작, 0 은 서버가 무시)
     private Vector2 lastSentDir = Vector2.zero;   // 마지막으로 보낸 입력 방향입니다.
     private float tickAccumulator = 0f;           // 흐른 시간을 모아 두는 누적기입니다.
+    private Vector2 facingDir = new Vector2(0f, 1f); // [17단계] 내가 마지막으로 바라본 방향입니다. (적이 없을 때 오토에임이 쏘는 방향)
 
     // ----- 내 상태와 매치 정보 (HUD, 예측에 사용) -----
     private float currentMult = 1f;               // 서버가 알려 준 내 이동 속도 배율입니다. (C03, C06 반영)
@@ -272,15 +311,24 @@ public class NetworkManager : MonoBehaviour
     // ----- 공격 입력 -----
     private float nextAttackSendTime = 0f;        // 다음에 공격 패킷을 보낼 수 있는 유니티 시각입니다.
 
+    // ----- [17단계] 관전과 카메라 -----
+    private long spectateTargetId = 0;            // 지금 관전 중인 플레이어 번호입니다. (0 이면 없음)
+    private readonly List<long> spectateCache = new List<long>(); // 관전 가능한(살아 있는) 상대 번호를 잠깐 담아 두는 목록입니다. (매번 새로 만들지 않으려고 재사용합니다)
+    private Vector3 cameraFocus = Vector3.zero;   // 카메라가 바라보는 지점입니다. (관전 중에는 부드럽게 이동합니다)
+    private bool cameraFocusInit = false;         // cameraFocus 가 한 번이라도 정해졌는지 나타냅니다.
+
     // ----- 화면 오브젝트 보관함들 (아레나를 벗어나면 모두 비웁니다) -----
     private readonly Dictionary<long, GameObject> otherPlayers = new Dictionary<long, GameObject>(); // 상대 캐릭터 (번호 -> 오브젝트)
     private readonly Dictionary<long, Vector3> targetPositions = new Dictionary<long, Vector3>();     // 상대 캐릭터의 목표 위치
+    private readonly Dictionary<long, WorldHealthBar> otherBars = new Dictionary<long, WorldHealthBar>(); // [17단계] 상대 캐릭터의 체력바
     private readonly Dictionary<long, MobView> mobViews = new Dictionary<long, MobView>();            // 몬스터 (번호 -> 화면 정보)
     private readonly Dictionary<long, ProjView> projViews = new Dictionary<long, ProjView>();         // 투사체 (번호 -> 화면 정보)
     private readonly Dictionary<long, GameObject> gemViews = new Dictionary<long, GameObject>();      // 경험치 보석 (번호 -> 오브젝트)
     private readonly Dictionary<long, int> orbLevels = new Dictionary<long, int>();                   // 플레이어별 C09 수호 구체 레벨
     private readonly Dictionary<long, List<GameObject>> orbViews = new Dictionary<long, List<GameObject>>(); // 플레이어별 수호 구체 오브젝트들
     private readonly List<GameObject> meteorViews = new List<GameObject>();                           // 유성 장판 오브젝트 풀입니다.
+    private WorldHealthBar myBar;                 // [17단계] 내 캐릭터 머리 위 체력바입니다.
+    private LineRenderer aimLine;                 // [17단계] 공격 스틱을 드래그할 때 보이는 조준선입니다.
 
     // ----- 자기장 선 -----
     private LineRenderer safeBoundLine;           // 줄어드는 안전 구역 사각 선입니다.
@@ -306,7 +354,7 @@ public class NetworkManager : MonoBehaviour
         Instance = this;                // 내가 유일한 담당자로 등록됩니다.
         DontDestroyOnLoad(gameObject);  // 씬이 바뀌어도 사라지지 않게 합니다.
         SceneManager.sceneLoaded += OnSceneLoaded; // 씬이 로드될 때마다 OnSceneLoaded 가 불리도록 신청합니다.
-        Nickname = PlayerPrefs.GetString(NicknamePrefsKey, ""); // [16.5단계] 기기에 저장된 닉네임을 불러옵니다.
+        Nickname = PlayerPrefs.GetString(NicknamePrefsKey, ""); // 기기에 저장된 닉네임을 불러옵니다.
 
 #if UNITY_EDITOR
         // [보안/개발 전용] 에디터에서 자체 서명 인증서 허용이 켜져 있다면
@@ -334,7 +382,7 @@ public class NetworkManager : MonoBehaviour
         // 타이틀 씬이라면
         else if (sceneName == titleSceneName)
         {
-            if (autoLoginOnTitle)                      // [16.5단계] 자동 로그인이 켜져 있을 때만
+            if (autoLoginOnTitle)                      // 자동 로그인이 켜져 있을 때만
             {
                 StartCoroutine(TitleLoginRoutine());   // 로그인 후 로비로 넘어갑니다. (꺼져 있으면 TitleUIManager 의 버튼이 BeginTitleLogin 을 부릅니다)
             }
@@ -352,7 +400,7 @@ public class NetworkManager : MonoBehaviour
         // 인게임 씬이 로드되었다면
         if (scene.name == gameSceneName)
         {
-            isWaitingInLobby = false; // [16.5단계] 로비 대기 상태는 끝났습니다.
+            isWaitingInLobby = false; // 로비 대기 상태는 끝났습니다.
             EnterArena();             // 아레나 오브젝트(내 캐릭터, 경계선)를 만들고 보관해 둔 패킷을 처리합니다.
         }
         // 인게임이 아닌 다른 씬이 로드되었다면
@@ -393,6 +441,11 @@ public class NetworkManager : MonoBehaviour
         SetSquareLine(mapBorderLine, mapLimit);     // 맵 경계선 위치를 정합니다. (고정)
         SetSquareLine(safeBoundLine, displayedSafeBound); // 안전 구역 선의 시작 위치를 정합니다.
 
+        // [17단계] 조준선과 내 체력바를 만듭니다.
+        aimLine = CreateAimLine();                                                       // 조준선을 만듭니다. (처음에는 숨김)
+        myBar = CreateWorldBar(myCharacter, playerBarHeight, playerBarWidth, myBarColor); // 내 머리 위 체력바입니다. (초록)
+        cameraFocusInit = false;                                                         // 카메라 시선을 새로 잡게 합니다.
+
         arenaReady = true;                          // 아레나 준비 완료 표시를 켭니다.
 
         // 아레나가 준비되기 전에 도착해서 보관해 둔 패킷이 있다면 순서대로 처리합니다.
@@ -421,10 +474,18 @@ public class NetworkManager : MonoBehaviour
         otherPlayers.Clear();     // 보관함을 비웁니다.
         targetPositions.Clear();  // 목표 위치 기록도 비웁니다.
 
+        // [17단계] 상대 체력바를 모두 지웁니다.
+        foreach (KeyValuePair<long, WorldHealthBar> pair in otherBars)
+        {
+            DestroyBar(pair.Value); // 체력바를 삭제합니다.
+        }
+        otherBars.Clear();        // 보관함을 비웁니다.
+
         // 몬스터를 모두 지웁니다.
         foreach (KeyValuePair<long, MobView> pair in mobViews)
         {
             if (pair.Value.go != null) Destroy(pair.Value.go); // 오브젝트가 아직 있다면 삭제합니다.
+            DestroyBar(pair.Value.bar);                        // [17단계] 몬스터 체력바도 삭제합니다.
         }
         mobViews.Clear();         // 보관함을 비웁니다.
 
@@ -454,6 +515,14 @@ public class NetworkManager : MonoBehaviour
             if (z != null) Destroy(z); // 장판이 아직 있다면 삭제합니다.
         }
         meteorViews.Clear();      // 풀을 비웁니다.
+
+        // [17단계] 내 체력바와 조준선을 지웁니다.
+        DestroyBar(myBar);                                         // 내 체력바를 삭제합니다.
+        myBar = null;                                              // 참조를 비웁니다.
+        if (aimLine != null) Destroy(aimLine.gameObject);          // 조준선을 삭제합니다.
+        aimLine = null;                                            // 참조를 비웁니다.
+        spectateTargetId = 0;                                      // 관전 대상을 비웁니다.
+        cameraFocusInit = false;                                   // 카메라 시선 기록을 비웁니다.
 
         // 내 캐릭터와 경계선을 지우고 참조를 비웁니다.
         if (myCharacter != null) Destroy(myCharacter.gameObject); // 내 캐릭터를 삭제합니다.
@@ -491,7 +560,7 @@ public class NetworkManager : MonoBehaviour
             // 취소하지 않았고, 지금 인게임 씬이 아니라면
             if (!matchCancelRequested && SceneManager.GetActiveScene().name != gameSceneName)
             {
-                isWaitingInLobby = false;                  // [16.5단계] 로비 대기를 끝냅니다.
+                isWaitingInLobby = false;                  // 로비 대기를 끝냅니다.
                 SceneManager.LoadScene(gameSceneName);     // 인게임 씬으로 전환합니다.
             }
         }
@@ -523,7 +592,7 @@ public class NetworkManager : MonoBehaviour
             {
                 tickAccumulator = 0f; // 밀린 시간은 버립니다.
             }
-            HandleAttackInput(); // 공격 입력(마우스/스페이스)을 처리합니다.
+            HandleAttackInput(); // 공격 입력(마우스/스페이스/공격 스틱)을 처리합니다.
             if (enableLegacyCardKeys) // 옛 방식 카드 키 처리가 켜져 있을 때만
             {
                 HandleCardKeys();     // 카드 선택 키(1, 2, 3)를 처리합니다. (기본은 HUD 가 처리합니다)
@@ -538,22 +607,188 @@ public class NetworkManager : MonoBehaviour
             UpdateMobBlink();        // 자폭 경고/광폭화 중인 몬스터를 붉게 깜빡이게 합니다.
             UpdateOrbs();            // C09 수호 구체를 공전시킵니다.
             UpdateSafeBoundLine(dt); // 안전 구역 선을 부드럽게 줄입니다.
+            UpdateMyBar();           // [17단계] 내 체력바를 갱신합니다.
+            UpdateAimIndicator();    // [17단계] 조준선을 갱신합니다.
+            HandleSpectateKeys();    // [17단계] 관전 대상 전환 키(Q/E)를 처리합니다.
         }
     }
 
-    // ===== LateUpdate: 모든 이동이 끝난 뒤 카메라를 따라가게 합니다 =====
+    // ===== LateUpdate: 모든 이동이 끝난 뒤 카메라를 움직입니다 (평소에는 내 캐릭터, 죽으면 관전 대상) =====
     private void LateUpdate()
     {
-        // 아레나가 준비되었고, 카메라 따라가기가 켜져 있고, 내 캐릭터와 메인 카메라가 있다면
-        if (arenaReady && followCamera && myCharacter != null && Camera.main != null)
+        // 아레나가 준비되었고, 카메라 따라가기가 켜져 있고, 메인 카메라가 있다면
+        if (!arenaReady || !followCamera || Camera.main == null)
         {
-            Camera cam = Camera.main;                                     // 메인 카메라입니다.
-            cam.transform.position = myCharacter.position + cameraOffset; // 내 캐릭터 위쪽 뒤에 놓습니다.
-            cam.transform.LookAt(myCharacter.position);                   // 내 캐릭터를 바라봅니다.
+            return; // 할 일이 없습니다.
         }
+        Camera cam = Camera.main;               // 메인 카메라입니다.
+        Transform focusTarget = myCharacter;    // 기본은 내 캐릭터를 따라갑니다.
+        bool spectating = IsSpectating;         // 지금 관전 중인지 확인합니다.
+        if (spectating)                         // 죽어서 관전 중이라면
+        {
+            UpdateSpectateTarget();             // 대상이 아직 살아 있는지 확인하고, 아니면 다음 사람으로 바꿉니다.
+            GameObject targetGo;                // 관전 대상의 오브젝트입니다.
+            if (spectateTargetId != 0 && otherPlayers.TryGetValue(spectateTargetId, out targetGo) && targetGo != null)
+            {
+                focusTarget = targetGo.transform; // 관전 대상을 따라갑니다.
+            }
+        }
+        if (focusTarget == null)                // 따라갈 대상이 없다면
+        {
+            return;                             // 끝냅니다.
+        }
+        Vector3 desired = focusTarget.position; // 카메라가 바라보고 싶은 지점입니다.
+        if (!cameraFocusInit || !spectating)    // 처음이거나 관전 중이 아니라면
+        {
+            cameraFocus = desired;              // 바로 그 지점을 바라봅니다. (내 캐릭터는 즉시 따라갑니다)
+            cameraFocusInit = true;             // 초기화 완료 표시를 켭니다.
+        }
+        else                                    // 관전 중이라면
+        {
+            cameraFocus = Vector3.Lerp(cameraFocus, desired, 1f - Mathf.Exp(-spectateFollowSpeed * Time.deltaTime)); // 부드럽게 따라갑니다.
+        }
+        cam.transform.position = cameraFocus + cameraOffset; // 바라보는 지점 위쪽 뒤에 놓습니다.
+        cam.transform.LookAt(cameraFocus);                   // 그 지점을 바라봅니다.
     }
 
-    // [16.5단계] 임시 OnGUI 는 완전히 제거했습니다. 타이틀은 TitleUIManager, 로비는 LobbyUIManager, 인게임은 BattleHUDManager 가 담당합니다.
+    // [17단계] 임시 OnGUI 는 없습니다. 타이틀은 TitleUIManager, 로비는 LobbyUIManager, 인게임은 BattleHUDManager 가 담당합니다.
+
+    // ===== [17단계] 관전 대상 관련 도우미들 =====
+
+    // 지금 관전할 수 있는(화면에 켜져 있는 = 살아 있는) 상대 번호를 spectateCache 에 채웁니다. (작은 번호부터)
+    private void FillSpectateCache()
+    {
+        spectateCache.Clear();                                   // 이전 목록을 비웁니다.
+        foreach (KeyValuePair<long, GameObject> pair in otherPlayers) // 모든 상대를 살펴봅니다.
+        {
+            if (pair.Value != null && pair.Value.activeSelf)     // 오브젝트가 있고 켜져 있다면 (죽은 상대는 꺼 둡니다)
+            {
+                spectateCache.Add(pair.Key);                     // 후보에 넣습니다.
+            }
+        }
+        spectateCache.Sort();                                    // 번호 순서로 정렬합니다. (전환 순서가 일정해집니다)
+    }
+
+    // 관전 대상이 아직 유효한지 확인하고, 아니면 다음 사람으로 자동 전환합니다.
+    private void UpdateSpectateTarget()
+    {
+        FillSpectateCache();                                     // 후보 목록을 채웁니다.
+        if (spectateCache.Count == 0)                            // 관전할 사람이 아무도 없다면
+        {
+            spectateTargetId = 0;                                // 대상을 비웁니다.
+            return;
+        }
+        if (spectateCache.Contains(spectateTargetId))            // 지금 대상이 아직 살아 있다면
+        {
+            return;                                              // 그대로 둡니다.
+        }
+        long next = spectateCache[0];                            // 기본은 가장 작은 번호입니다.
+        for (int i = 0; i < spectateCache.Count; i++)            // 이전 대상보다 큰 번호 중 가장 가까운 사람을 찾습니다.
+        {
+            if (spectateCache[i] > spectateTargetId)
+            {
+                next = spectateCache[i];
+                break;
+            }
+        }
+        spectateTargetId = next;                                 // 새 대상으로 정합니다.
+    }
+
+    // 관전 대상을 한 칸씩 이동합니다. (direction: +1 다음, -1 이전)
+    private void StepSpectate(int direction)
+    {
+        FillSpectateCache();                                     // 후보 목록을 채웁니다.
+        int count = spectateCache.Count;                         // 후보 수입니다.
+        if (count == 0) return;                                  // 후보가 없으면 끝냅니다.
+        int idx = spectateCache.IndexOf(spectateTargetId);       // 지금 대상의 위치입니다.
+        if (idx < 0) idx = 0;                                    // 목록에 없다면 처음부터 시작합니다.
+        else idx = (idx + direction + count) % count;            // 한 칸 이동합니다. (끝에서 처음으로 이어집니다)
+        spectateTargetId = spectateCache[idx];                   // 새 대상으로 정합니다.
+    }
+
+    // PC 테스트용: Q = 이전 플레이어, E = 다음 플레이어
+    private void HandleSpectateKeys()
+    {
+        if (!IsSpectating) return;                               // 관전 중이 아니면 무시합니다.
+        if (Input.GetKeyDown(KeyCode.Q)) SpectatePrev();         // Q 는 이전입니다.
+        else if (Input.GetKeyDown(KeyCode.E)) SpectateNext();    // E 는 다음입니다.
+    }
+
+    // ===== [17단계] 월드 체력바 도우미들 =====
+
+    // 체력바를 만들어 대상에 연결합니다. (프리팹이 있으면 그것을, 없으면 코드로 만든 기본 체력바를 씁니다)
+    private WorldHealthBar CreateWorldBar(Transform target, float height, float widthMeters, Color color)
+    {
+        WorldHealthBar bar;                                      // 만들 체력바입니다.
+        if (healthBarPrefab != null)                             // 프리팹이 연결되어 있다면
+        {
+            GameObject g = Instantiate(healthBarPrefab);         // 프리팹을 복제합니다.
+            bar = g.GetComponent<WorldHealthBar>();              // 체력바 스크립트를 찾습니다.
+            if (bar == null) bar = g.AddComponent<WorldHealthBar>(); // 없다면 붙입니다.
+        }
+        else                                                     // 없다면
+        {
+            bar = WorldHealthBar.CreateDefault();                // 코드로 기본 체력바를 만듭니다.
+        }
+        bar.Bind(target, height, widthMeters);                   // 대상을 따라다니게 하고 크기를 맞춥니다.
+        bar.SetColor(color);                                     // 색을 정합니다.
+        return bar;                                              // 완성된 체력바를 돌려줍니다.
+    }
+
+    // 체력바를 안전하게 삭제합니다.
+    private void DestroyBar(WorldHealthBar bar)
+    {
+        if (bar != null) Destroy(bar.gameObject);                // 체력바 오브젝트를 삭제합니다.
+    }
+
+    // 몬스터 종류 번호를 이름으로 바꿉니다.
+    private static string MobName(int kind)
+    {
+        if (kind == 1) return "에너지 캡슐";                     // 1 = 캡슐입니다.
+        if (kind == 2) return "경비 드론";                       // 2 = 드론입니다.
+        return "아레나 워든";                                    // 그 밖에는 보스입니다.
+    }
+
+    // 내 체력바의 이름, 레벨, 체력, 표시 여부를 매 프레임 갱신합니다.
+    private void UpdateMyBar()
+    {
+        if (myBar == null) return;                               // 체력바가 없으면 끝냅니다.
+        myBar.SetName(string.IsNullOrEmpty(Nickname) ? "나" : Nickname); // 내 닉네임입니다. (비어 있으면 "나")
+        myBar.SetInfo(myLevel, myHp, myMaxHp, hasSpawn && !myIsDead);    // 죽었거나 아직 시작 위치를 못 받았다면 숨깁니다.
+    }
+
+    // ===== [17단계] 조준선 도우미들 =====
+
+    // 조준선(LineRenderer)을 만듭니다. (처음에는 꺼 둡니다)
+    private LineRenderer CreateAimLine()
+    {
+        GameObject go = new GameObject("AimIndicator");          // 빈 오브젝트를 만듭니다.
+        LineRenderer lr = go.AddComponent<LineRenderer>();       // 선 그리기 도구를 붙입니다.
+        lr.positionCount = 2;                                    // 점 2개(시작, 끝)로 이루어진 직선입니다.
+        lr.useWorldSpace = true;                                 // 월드 좌표를 씁니다.
+        lr.widthMultiplier = 0.15f;                              // 선 굵기입니다.
+        lr.material = MakeMaterial(aimIndicatorColor);           // 선 색입니다.
+        lr.startColor = aimIndicatorColor;                       // 시작 색입니다.
+        lr.endColor = aimIndicatorColor;                         // 끝 색입니다.
+        lr.enabled = false;                                      // 처음에는 숨깁니다.
+        return lr;                                               // 만든 선을 돌려줍니다.
+    }
+
+    // 공격 스틱을 드래그하는 동안 내 캐릭터에서 조준 방향으로 선을 그립니다.
+    private void UpdateAimIndicator()
+    {
+        if (aimLine == null) return;                             // 조준선이 없으면 끝냅니다.
+        VirtualJoystick aim = VirtualJoystick.AimStick;          // 공격 스틱입니다.
+        bool show = aim != null && aim.IsPressed && aim.IsDragging && !myIsDead && !matchEnded && myCharacter != null; // 드래그 중일 때만 보입니다.
+        if (aimLine.enabled != show) aimLine.enabled = show;     // 바뀔 때만 켜고 끕니다.
+        if (!show) return;                                       // 숨길 때는 여기까지입니다.
+        Vector2 d = aim.AimDirection;                            // 조준 방향입니다.
+        Vector3 start = myCharacter.position;                    // 내 위치에서 시작합니다.
+        start.y = 0.15f;                                         // 바닥 위로 살짝 띄웁니다.
+        Vector3 end = start + new Vector3(d.x, 0f, d.y) * aimIndicatorLength; // 조준 방향으로 뻗은 끝점입니다.
+        aimLine.SetPosition(0, start);                           // 시작점을 정합니다.
+        aimLine.SetPosition(1, end);                             // 끝점을 정합니다.
+    }
 
     // ===== 자동 재접속을 해도 되는 상태인지 판단하는 함수 =====
     private bool ShouldAutoReconnect()
@@ -562,7 +797,7 @@ public class NetworkManager : MonoBehaviour
         return wantConnection && !isIntentionalDisconnect && !matchEnded && !matchStarting && !isReconnecting && !isQuitting;
     }
 
-    // ===== [16.5단계] 공개 메서드: 타이틀에서 닉네임을 정하고 서버에 접속(로그인)합니다 =====
+    // ===== 공개 메서드: 타이틀에서 닉네임을 정하고 서버에 접속(로그인)합니다 =====
     // 로그인에 성공하면 LobbyScene 으로 자동 전환됩니다. (TitleUIManager 의 버튼이 호출합니다)
     public void BeginTitleLogin(string nickname)
     {
@@ -593,16 +828,16 @@ public class NetworkManager : MonoBehaviour
             return;                      // 중복으로 시작하지 않습니다.
         }
         isIntentionalDisconnect = false; // 일부러 나간 상태를 해제합니다. (이제 끊기면 자동 재접속이 가능합니다)
-        matchCancelRequested = false;    // [16.5단계] 이전 취소 표시를 지웁니다.
-        pendingLoadGameScene = false;    // [16.5단계] 남아 있던 씬 전환 요청을 지웁니다.
-        lobbyPlayerCount = 0;            // [16.5단계] 대기 인원을 비웁니다.
-        lastMatchError = "";             // [16.5단계] 이전 실패 메시지를 지웁니다.
+        matchCancelRequested = false;    // 이전 취소 표시를 지웁니다.
+        pendingLoadGameScene = false;    // 남아 있던 씬 전환 요청을 지웁니다.
+        lobbyPlayerCount = 0;            // 대기 인원을 비웁니다.
+        lastMatchError = "";             // 이전 실패 메시지를 지웁니다.
         wantConnection = true;           // 이제부터 서버에 연결되어 있어야 하는 상태입니다.
         matchStarting = true;            // 연결 시도 중이라고 표시합니다.
         StartCoroutine(StartMatchRoutine()); // 연결 과정을 시작합니다.
     }
 
-    // ===== [16.5단계] 공개 메서드: 매칭을 취소합니다 (연결 시도 중이든, 방에서 대기 중이든 가능) =====
+    // ===== 공개 메서드: 매칭을 취소합니다 (연결 시도 중이든, 방에서 대기 중이든 가능) =====
     // 연결을 정상 종료하므로 서버는 즉시 퇴장 처리합니다. 로그인 정보(토큰, 플레이어 번호)는 유지됩니다.
     public void CancelMatchmaking()
     {
@@ -662,17 +897,16 @@ public class NetworkManager : MonoBehaviour
         {
             wantConnection = false;   // 연결되어 있어야 하는 상태를 해제합니다.
             isWaitingInLobby = false; // 대기 상태도 해제합니다.
-            if (websocket != null && !IsConnected) { }  // (취소 시 이미 정리했으므로 추가 작업은 없습니다)
-            yield break;              // 여기서 끝냅니다.
+            yield break;              // 여기서 끝냅니다. (취소 시 이미 정리했으므로 추가 작업은 없습니다)
         }
         if (!connected)        // 끝내 연결하지 못했다면
         {
             wantConnection = false; // 연결되어 있어야 하는 상태를 해제합니다.
-            lastMatchError = "서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요."; // [16.5단계] UI 가 보여 줄 이유입니다.
+            lastMatchError = "서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요."; // UI 가 보여 줄 이유입니다.
             Debug.LogWarning("[매치 시작] 서버에 연결하지 못했습니다. 로비에서 다시 시도해 주세요.");
             yield break;            // 끝냅니다.
         }
-        // [16.5단계] 연결에 성공했다면 서버 방에서 매치가 시작될 때까지 로비 씬에서 대기합니다. (인원은 스냅샷에서 읽습니다)
+        // 연결에 성공했다면 서버 방에서 매치가 시작될 때까지 로비 씬에서 대기합니다. (인원은 스냅샷에서 읽습니다)
         isWaitingInLobby = SceneManager.GetActiveScene().name != gameSceneName;
     }
 
@@ -688,8 +922,8 @@ public class NetworkManager : MonoBehaviour
         isIntentionalDisconnect = true;   // 의도적인 퇴장 표시를 켭니다. (자동 재접속 루틴이 돌지 않게 합니다)
         wantConnection = false;           // 연결되어 있어야 하는 상태를 해제합니다.
         reconnectRequested = false;       // 대기 중인 재접속 요청도 취소합니다.
-        isWaitingInLobby = false;         // [16.5단계] 로비 대기 상태도 해제합니다.
-        pendingLoadGameScene = false;     // [16.5단계] 예정된 씬 전환도 취소합니다.
+        isWaitingInLobby = false;         // 로비 대기 상태도 해제합니다.
+        pendingLoadGameScene = false;     // 예정된 씬 전환도 취소합니다.
 
         WebSocket oldSocket = websocket;  // 닫을 웹소켓을 챙겨 둡니다.
         websocket = null;                 // 참조를 먼저 비웁니다. (옛 연결의 OnClose 가 아무 영향도 못 주게 합니다)
@@ -768,7 +1002,7 @@ public class NetworkManager : MonoBehaviour
     {
         for (int attempt = 1; attempt <= maxReconnectAttempts; attempt++) // 최대 시도 횟수만큼 반복합니다.
         {
-            loginAttempt = attempt;  // [16.5단계] 지금 몇 번째 시도인지 UI 가 읽을 수 있게 기록합니다.
+            loginAttempt = attempt;  // 지금 몇 번째 시도인지 UI 가 읽을 수 있게 기록합니다.
             if (isQuitting)          // 게임이 끝나는 중이라면
             {
                 onDone(false);       // 실패로 알리고
@@ -798,6 +1032,7 @@ public class NetworkManager : MonoBehaviour
         history.Clear();                // 보냈던 입력 기록을 모두 지웁니다.
         nextSeq = 1;                    // 입력 순서 번호를 1부터 다시 시작합니다.
         lastSentDir = Vector2.zero;     // 마지막 방향을 "정지"로 되돌립니다.
+        facingDir = new Vector2(0f, 1f); // [17단계] 바라보는 방향도 기본값으로 되돌립니다.
         tickAccumulator = 0f;           // 틱 누적기를 비웁니다.
         visualOffset = Vector3.zero;    // 화면상의 어긋남을 없앱니다.
         currentMult = 1f;               // 이동 배율을 기본값으로 되돌립니다.
@@ -805,6 +1040,7 @@ public class NetworkManager : MonoBehaviour
         matchEnded = false;             // 매치 종료 표시를 지웁니다.
         lastMatchEnd = null;            // 지난 매치 결과도 지웁니다.
         pendingChoices = null;          // 카드 선택 대기를 지웁니다. (서버가 재접속 때 다시 보내 줍니다)
+        spectateTargetId = 0;           // [17단계] 관전 대상을 비웁니다.
         myHp = 0f; myMaxHp = 0f;        // HUD 체력 값을 비웁니다.
         myLevel = 0; myExp = 0; myNextExp = 0; // HUD 성장 값을 비웁니다.
         myCardsText = "";               // HUD 카드 글자를 비웁니다.
@@ -821,6 +1057,17 @@ public class NetworkManager : MonoBehaviour
         // 키보드 입력을 읽습니다. (A/D, 좌우 화살표 / W/S, 위아래 화살표)
         Vector2 sendInput = new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
 
+        // [17단계] 이동 스틱 입력을 더합니다. (키보드와 동시에 써도 됩니다)
+        VirtualJoystick moveStick = VirtualJoystick.MoveStick; // 현재 켜져 있는 이동 스틱입니다.
+        if (moveStick != null)                                  // 있다면
+        {
+            sendInput += moveStick.Direction;                   // 스틱이 민 방향을 더합니다. (길이 0~1)
+        }
+        if (sendInput.sqrMagnitude > 1f)                        // 합쳐서 길이가 1 을 넘으면
+        {
+            sendInput = sendInput.normalized;                   // 길이를 1 로 줄입니다. (대각선이라 빨라지지 않게)
+        }
+
         // [안티치트 테스트] 치트 키가 켜져 있고 Left Shift 를 누르고 있다면
         if (enableCheatTestKeys && Input.GetKey(KeyCode.LeftShift))
         {
@@ -834,8 +1081,13 @@ public class NetworkManager : MonoBehaviour
             dir = dir.normalized; // 방향은 유지하고 길이를 정확히 1로 맞춥니다.
         }
 
-        bool hasInput = dir.sqrMagnitude > 0.0001f;                    // 지금 방향 키가 눌려 있는지 확인합니다.
+        bool hasInput = dir.sqrMagnitude > 0.0001f;                    // 지금 방향 입력이 있는지 확인합니다.
         bool serverThinksMoving = lastSentDir.sqrMagnitude > 0.0001f;  // 서버가 아직 "움직이는 중"으로 알고 있는지 확인합니다.
+
+        if (hasInput)                    // [17단계] 움직이고 있다면
+        {
+            facingDir = dir.normalized;  // 바라보는 방향을 기억합니다. (오토에임이 적을 못 찾았을 때 이쪽으로 쏩니다)
+        }
 
         // 키도 안 눌렀고, 서버도 이미 멈춘 상태라면
         if (!hasInput && !serverThinksMoving)
@@ -898,40 +1150,73 @@ public class NetworkManager : MonoBehaviour
         return pos;                                                         // 계산된 위치를 돌려줍니다.
     }
 
-    // ===== 공격 입력(좌클릭 / 스페이스바)을 처리하는 함수 =====
+    // ===== [17단계] 공격 입력(공격 스틱 / 마우스 좌클릭 / 스페이스바)을 처리하는 함수 =====
+    // 우선순위: 스틱 드래그(수동 조준) > 마우스 클릭(수동 조준) > 스페이스·스틱 누름·스틱 탭(오토에임)
     private void HandleAttackInput()
     {
+        VirtualJoystick aimStick = VirtualJoystick.AimStick; // 현재 켜져 있는 공격 스틱입니다. (없을 수 있습니다)
+
         // 죽었거나 매치가 끝났다면 공격하지 않습니다.
         if (myIsDead || matchEnded)
         {
+            if (aimStick != null) aimStick.ClearTap(); // 쌓여 있던 탭 표시도 지웁니다. (부활 직후 엉뚱하게 발사되지 않게)
             return;
         }
-        bool mouseHeld = Input.GetMouseButton(0);          // 마우스 왼쪽 버튼을 누르고 있는지 확인합니다.
+
+        // 모바일에서는 터치가 마우스 클릭으로도 흉내 내지므로, 터치 중에는 마우스 공격을 무시합니다.
+        bool mouseHeld = Input.GetMouseButton(0) && Input.touchCount == 0;
         // 마우스가 UI(버튼, 팝업 등) 위에 있다면 클릭은 UI 조작이므로 공격으로 보내지 않습니다.
         if (mouseHeld && EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())
         {
             mouseHeld = false;                             // 이번 클릭은 공격이 아닙니다.
         }
         bool spaceHeld = Input.GetKey(KeyCode.Space);      // 스페이스바를 누르고 있는지 확인합니다.
-        if (!mouseHeld && !spaceHeld)                      // 둘 다 안 눌렀다면
+        bool stickManual = aimStick != null && aimStick.IsPressed && aimStick.IsDragging;  // 공격 스틱을 드래그 중인지 확인합니다.
+        bool stickAuto = aimStick != null && aimStick.IsPressed && !aimStick.IsDragging;   // 공격 스틱을 드래그 없이 누르고 있는지 확인합니다.
+        bool stickTap = aimStick != null && aimStick.HasPendingTap;                        // 짧게 탭하고 뗀 것이 남아 있는지 확인합니다.
+
+        if (!mouseHeld && !spaceHeld && !stickManual && !stickAuto && !stickTap) // 아무 공격 입력도 없다면
         {
             return;                                        // 할 일이 없습니다.
         }
         if (Time.time < nextAttackSendTime)                // 아직 보낼 시간이 아니라면
         {
-            return;                                        // 기다립니다.
+            return;                                        // 기다립니다. (탭 표시는 남겨 둡니다)
         }
-        Vector2 aim = GetAimDirection();                   // 마우스 커서 방향(바닥 기준)을 계산합니다.
-        if (aim.sqrMagnitude < 0.0001f)                    // 방향을 알 수 없다면 (카메라 없음 등)
+
+        Vector2 aim;       // 보낼 조준 방향입니다.
+        bool autoAim;      // 오토에임으로 보낼지 나타냅니다.
+        if (stickManual)                                   // 스틱을 드래그 중이라면
         {
-            return;                                        // 보내지 않습니다.
+            aim = aimStick.AimDirection;                   // 스틱이 가리키는 방향입니다.
+            autoAim = false;                               // 수동 조준입니다.
+        }
+        else if (mouseHeld)                                // 마우스 클릭 중이라면
+        {
+            aim = GetAimDirection();                       // 마우스 커서가 가리키는 바닥 방향입니다.
+            autoAim = false;                               // 수동 조준입니다.
+        }
+        else                                               // 스페이스 / 스틱 누름 / 스틱 탭이라면
+        {
+            aim = spaceHeld ? GetAimDirection() : Vector2.zero; // 스페이스일 때만 마우스 방향을 참고용으로 보냅니다.
+            autoAim = true;                                // 서버가 가까운 적 방향으로 보정합니다.
+        }
+        if (aim.sqrMagnitude < 0.0001f)                    // 방향을 알 수 없다면
+        {
+            if (!autoAim) return;                          // 수동 조준인데 방향이 없으면 보내지 않습니다.
+            aim = facingDir;                               // 오토에임이면 마지막으로 바라본 방향을 참고용으로 보냅니다. (적이 없을 때 그쪽으로 쏩니다)
+        }
+        else
+        {
+            facingDir = aim.normalized;                    // 조준한 방향을 바라보는 방향으로 기억합니다.
         }
         nextAttackSendTime = Time.time + attackSendInterval; // 다음 전송 가능 시각을 정합니다.
+        if (aimStick != null) aimStick.ClearTap();         // 처리한 탭 표시를 지웁니다.
 
-        // 공격 입력을 ClientMessage 포장지에 담습니다. 스페이스바는 오토에임(서버가 가까운 적 방향으로 보정)입니다.
+        // 공격 입력을 ClientMessage 포장지에 담습니다.
         ClientMessage msg = new ClientMessage
         {
-            Attack = new PlayerAttack { DirX = aim.x, DirZ = aim.y, IsAutoAim = spaceHeld && !mouseHeld }
+            Attack = new PlayerAttack { DirX = aim.x, DirZ = aim.y, IsAutoAim = autoAim }
         };
         SendBytes(msg.ToByteArray()); // 직렬화해서 보냅니다.
     }
@@ -1191,6 +1476,8 @@ public class NetworkManager : MonoBehaviour
         LoginRequest loginReq = new LoginRequest { DeviceId = deviceId }; // 로그인 요청 양식에 기기 ID를 채웁니다.
         byte[] bodyBytes = loginReq.ToByteArray();                        // 전송 가능한 바이너리로 포장합니다.
 
+        Debug.Log($"[유니티 전송] URL='{httpBaseUrl}/login', 바이트={bodyBytes.Length}, ID='{loginReq.DeviceId}'");
+
         // 서버의 /login 주소로 보낼 HTTP(S) 요청을 만듭니다. (POST 방식)
         using (UnityWebRequest request = new UnityWebRequest(httpBaseUrl + "/login", UnityWebRequest.kHttpVerbPOST))
         {
@@ -1283,7 +1570,7 @@ public class NetworkManager : MonoBehaviour
         // 연결이 성공적으로 열렸을 때 실행할 내용입니다.
         socket.OnOpen += () =>
         {
-            if (socket != websocket) // [16.5단계] 그 사이 취소되거나 교체된 "옛 통로"가 뒤늦게 열렸다면
+            if (socket != websocket) // 그 사이 취소되거나 교체된 "옛 통로"가 뒤늦게 열렸다면
             {
                 CloseQuietly(socket); // 서버 방에 남지 않도록 바로 닫고
                 return;               // 아무 처리도 하지 않습니다.
@@ -1431,7 +1718,7 @@ public class NetworkManager : MonoBehaviour
         }
 
         isReconnecting = false; // 모든 시도에 실패했다면 포기합니다.
-        // [16.5단계] 로비에서 대기 중이었다면 대기 상태를 풀고 이유를 남깁니다. (UI 가 오버레이를 닫고 안내합니다)
+        // 로비에서 대기 중이었다면 대기 상태를 풀고 이유를 남깁니다. (UI 가 오버레이를 닫고 안내합니다)
         if (isWaitingInLobby)
         {
             isWaitingInLobby = false;   // 대기 상태를 풉니다.
@@ -1467,10 +1754,12 @@ public class NetworkManager : MonoBehaviour
     // ===== 서버에서 받은 패킷 처리 (ServerMessage 포장지를 열어서 종류별로 나눕니다) =====
     private void HandleServerMessage(byte[] bytes)
     {
+        if (!Application.isPlaying) return; // 플레이 모드가 종료된 뒤 뒤늦게 도착한 패킷은 무시합니다.
+
         // 아레나가 아직 준비되지 않았다면 (로비 대기 중이거나 씬 전환 중)
         if (!arenaReady)
         {
-            // [16.5단계] 로비에서 매치 시작을 기다리는 중이라면 스냅샷은 인원 확인에만 씁니다.
+            // 로비에서 매치 시작을 기다리는 중이라면 스냅샷은 인원 확인에만 씁니다.
             if (isWaitingInLobby)
             {
                 try
@@ -1670,6 +1959,11 @@ public class NetworkManager : MonoBehaviour
                 targetPositions[p.PlayerId] = pos; // 목표 위치만 갱신합니다. (이동은 Update 에서 부드럽게)
             }
             existing.SetActive(!p.IsDead);   // 죽은 상대는 숨깁니다.
+            WorldHealthBar otherBar;         // [17단계] 이 상대의 체력바입니다.
+            if (otherBars.TryGetValue(p.PlayerId, out otherBar) && otherBar != null) // 체력바가 있다면
+            {
+                otherBar.SetInfo(p.Level, p.Hp, p.MaxHp, !p.IsDead); // 레벨, 체력을 갱신하고 죽었다면 숨깁니다.
+            }
             OnOtherPlayerMoved?.Invoke(p.PlayerId, pos); // 알립니다.
         }
 
@@ -1758,12 +2052,19 @@ public class NetworkManager : MonoBehaviour
             if (!mobViews.TryGetValue(ms.MobId, out v) || v.go == null) // 화면에 없다면
             {
                 v = CreateMobView(ms.Kind, pos);  // 종류에 맞게 새로 만듭니다.
+                // [17단계] 머리 위 체력바를 만듭니다. (보스는 더 크고 높게, 색은 종류별로)
+                float barHeight = ms.Kind == 3 ? 2.2f : ms.Radius + 0.8f;            // 몬스터 위치에서 체력바까지의 높이입니다.
+                float barWidth = ms.Kind == 3 ? bossBarWidth : mobBarWidth;          // 체력바 가로 길이입니다.
+                Color barColor = ms.Kind == 3 ? bossBarColor : mobBarColor;          // 보스는 보라, 나머지는 주황입니다.
+                v.bar = CreateWorldBar(v.go.transform, barHeight, barWidth, barColor); // 체력바를 만들어 연결합니다.
+                v.bar.SetName(MobName(ms.Kind));                                     // 몬스터 이름을 정합니다.
                 mobViews[ms.MobId] = v;           // 보관함에 등록합니다.
             }
             v.target = pos;                       // 목표 위치를 갱신합니다.
             v.fusing = ms.IsFusing;               // 경고/광폭화 상태를 갱신합니다.
             // 종류별 크기를 정합니다. (보스 원기둥은 높이 1 → 실제 높이 2)
             v.go.transform.localScale = ms.Kind == 3 ? new Vector3(diameter, 1f, diameter) : Vector3.one * diameter;
+            if (v.bar != null) v.bar.SetInfo(0, ms.Hp, ms.MaxHp, ms.IsAlive); // [17단계] 체력을 갱신하고 죽었다면 체력바를 숨깁니다. (레벨은 표시 안 함)
 
             if (ms.IsAlive && !v.go.activeSelf)   // 되살아났다면
             {
@@ -1784,6 +2085,7 @@ public class NetworkManager : MonoBehaviour
         foreach (long id in gone)
         {
             if (mobViews[id].go != null) Destroy(mobViews[id].go);
+            DestroyBar(mobViews[id].bar);   // [17단계] 체력바도 함께 지웁니다.
             mobViews.Remove(id);
         }
     }
@@ -1981,6 +2283,12 @@ public class NetworkManager : MonoBehaviour
         obj.name = "OtherPlayer_" + playerId;   // 하이어라키에서 알아보기 쉽게 이름을 붙입니다.
         otherPlayers[playerId] = obj;           // 상대 캐릭터 목록에 등록합니다.
         targetPositions[playerId] = pos;        // 목표 위치도 현재 위치로 시작합니다.
+
+        // [17단계] 상대 머리 위 체력바(빨강)를 만듭니다. (첫 스냅샷 정보가 오면 표시됩니다)
+        WorldHealthBar bar = CreateWorldBar(obj.transform, playerBarHeight, playerBarWidth, enemyBarColor);
+        bar.SetName("플레이어 " + playerId);     // 이름을 정합니다.
+        otherBars[playerId] = bar;              // 보관함에 등록합니다.
+
         Debug.Log("[상대 입장] 플레이어 " + playerId + " 캐릭터를 생성했습니다. 위치 = " + pos);
         OnOtherPlayerEntered?.Invoke(playerId); // 알립니다.
         return obj;                             // 만들어진 캐릭터를 돌려줍니다.
@@ -1995,6 +2303,12 @@ public class NetworkManager : MonoBehaviour
             if (obj != null) Destroy(obj);                 // 화면에서 완전히 삭제합니다.
             otherPlayers.Remove(playerId);                 // 목록에서도 지웁니다.
             targetPositions.Remove(playerId);              // 목표 위치 기록도 지웁니다.
+            WorldHealthBar bar;                            // [17단계] 이 상대의 체력바입니다.
+            if (otherBars.TryGetValue(playerId, out bar))  // 있다면
+            {
+                DestroyBar(bar);                           // 체력바를 삭제하고
+                otherBars.Remove(playerId);                // 목록에서도 지웁니다.
+            }
             Debug.Log("[상대 퇴장] 플레이어 " + playerId + " 캐릭터를 삭제했습니다.");
             OnOtherPlayerLeft?.Invoke(playerId);           // 알립니다.
         }
@@ -2023,6 +2337,11 @@ public class NetworkManager : MonoBehaviour
     {
         if (Instance != this) return; // 중복으로 만들어졌다가 삭제될 오브젝트라면 아무것도 하지 않습니다.
         isQuitting = true;            // 종료 중이라고 표시해서 재접속이 시작되지 않게 합니다.
+        if (websocket != null)
+        {
+            CloseQuietly(websocket);  // 에디터 종료 시 백그라운드 수신 루프를 즉시 중단합니다.
+            websocket = null;
+        }
     }
 
     // ===== OnDestroy: 이 오브젝트가 사라질 때 실행됩니다 =====
