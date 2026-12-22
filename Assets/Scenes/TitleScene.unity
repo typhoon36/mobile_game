@@ -1049,9 +1049,9 @@ MonoBehaviour:
   httpBaseUrl: https://localhost
   wsUrl: ws://localhost/ws
   allowSelfSignedInEditor: 1
-  myCharacterPrefab: {fileID: 0}
   moveSpeed: 5
-  mapLimit: 40
+  mapLimitX: 50
+  mapLimitZ: 25
   fixedTickInterval: 0.05
   maxCatchUpTicks: 5
   reconcileTolerance: 0.05
@@ -1065,8 +1065,28 @@ MonoBehaviour:
   followCamera: 1
   cameraOffset: {x: 0, y: 35, z: -18}
   spectateFollowSpeed: 8
+  localPlayerPrefab: {fileID: 7666362078758800638, guid: 7c38b3c3a3734db41bae6132c827b8b7, type: 3}
+  remotePlayerPrefab: {fileID: 7666362078758800638, guid: 7c38b3c3a3734db41bae6132c827b8b7, type: 3}
+  playerPrefab: {fileID: 7666362078758800638, guid: 7c38b3c3a3734db41bae6132c827b8b7, type: 3}
+  tintSharedPlayerPrefab: 0
+  localTintColor: {r: 0.4, g: 0.6, b: 1, a: 1}
+  remoteTintColor: {r: 1, g: 0.4, b: 0.4, a: 1}
+  itemCapsulePrefab: {fileID: 7989101722797828334, guid: 55dfd9e506ed0ce43a2757cf23d9cc14, type: 3}
+  monsterPrefab: {fileID: 7658783982438181110, guid: b90042739b400ef4fb2e123935f89470, type: 3}
+  bossPrefab: {fileID: 6832884280267957451, guid: 2813166edb35e8440944bebd6382f031, type: 3}
+  playerProjectilePrefab: {fileID: 0}
+  enemyProjectilePrefab: {fileID: 0}
+  expGemPrefab: {fileID: 6863706164854584644, guid: 1dbcad847221aa94babf9fe8c73a4003, type: 3}
+  scalePrefabToServerRadius: 0
+  otherPlayerLerpSpeed: 15
+  mobLerpSpeed: 15
+  projectileLerpSpeed: 30
+  rotateLerpSpeed: 12
+  modelYawOffset: 0
   healthBarPrefab: {fileID: 3639879442998053036, guid: 08770238c3165a9499c73285ac05ea23, type: 3}
-  playerBarHeight: 1.8
+  playerHealthBarOffset: 2
+  monsterHealthBarOffset: 3
+  bossHealthBarOffset: 6
   playerBarWidth: 3
   mobBarWidth: 2.4
   bossBarWidth: 5
@@ -1074,17 +1094,24 @@ MonoBehaviour:
   enemyBarColor: {r: 0.95, g: 0.2, b: 0.2, a: 1}
   mobBarColor: {r: 1, g: 0.6, b: 0.1, a: 1}
   bossBarColor: {r: 0.65, g: 0.25, b: 0.95, a: 1}
+  enableFloatingText: 1
+  floatingTextPrefab: {fileID: 0}
+  floatingTextSize: 14
+  floatingTextHeight: 2.2
+  damageColor: {r: 1, g: 0.95, b: 0.4, a: 1}
+  myDamageColor: {r: 1, g: 0.25, b: 0.25, a: 1}
+  healColor: {r: 0.3, g: 1, b: 0.4, a: 1}
+  expColor: {r: 0.3, g: 0.95, b: 1, a: 1}
+  createGuideFloor: 0
+  guideFloorColor: {r: 0.12, g: 0.14, b: 0.18, a: 0.21960784}
+  guideLineColor: {r: 0.25, g: 0.32, b: 0.42, a: 1}
+  showZoneWalls: 1
+  zoneWallHeight: 8
+  zoneWallColor: {r: 1, g: 0.15, b: 0.15, a: 0.22}
+  showOutsideTint: 1
+  outsideTintColor: {r: 1, g: 0.1, b: 0.1, a: 0.22}
   enableCheatTestKeys: 1
   speedHackMultiplier: 3
-  otherPlayerPrefab: {fileID: 0}
-  mobBoxPrefab: {fileID: 0}
-  mobDronePrefab: {fileID: 0}
-  mobBossPrefab: {fileID: 0}
-  projectilePrefab: {fileID: 0}
-  gemPrefab: {fileID: 0}
-  otherPlayerLerpSpeed: 15
-  mobLerpSpeed: 15
-  projectileLerpSpeed: 30
   maxReconnectAttempts: 8
   baseReconnectDelay: 1
   maxReconnectDelay: 15
@@ -1755,6 +1782,6 @@ SceneRoots:
   m_Roots:
   - {fileID: 296765383}
   - {fileID: 1096419302}
-  - {fileID: 1032722841}
   - {fileID: 311023458}
   - {fileID: 463306185}
+  - {fileID: 1032722841}
