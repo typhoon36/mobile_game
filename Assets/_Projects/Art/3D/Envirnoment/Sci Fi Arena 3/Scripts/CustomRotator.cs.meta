@@ -1,0 +1,18 @@
+fileFormatVersion: 2
+guid: 05d9c44cbd9f43d43a5e1ff66a5dd693
+MonoImporter:
+  externalObjects: {}
+  serializedVersion: 2
+  defaultReferences: []
+  executionOrder: 0
+  icon: {instanceID: 0}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 290887
+  packageName: Medieval Village Megapack - Low Poly URP - Refreshed 147 3d Models
+  packageVersion: 1.0
+  assetPath: Assets/Low Poly - RG Medival Village/Script/CustomRotator.cs
+  uploadId: 679748

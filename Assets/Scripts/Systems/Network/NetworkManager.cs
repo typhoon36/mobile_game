@@ -61,7 +61,8 @@ public class NetworkManager : MonoBehaviour
     // ===== 이동 설정 =====
     [Header("이동 (서버 값과 같아야 합니다)")]
     [SerializeField] private float moveSpeed = 5f;         // 기본 이동 속도(m/초)입니다. 서버 serverMoveSpeed(5.0) 와 반드시 같아야 합니다.
-    [SerializeField] private float mapLimit = 40f;         // 맵 경계입니다. 서버 mapLimit(40) 과 같아야 합니다. (80m x 80m)
+    [SerializeField] private float mapLimitX = 50f;        // 가로(X) 맵 경계입니다. 서버 mapLimitX(50) 와 같아야 합니다.
+    [SerializeField] private float mapLimitZ = 25f;        // 세로(Z) 맵 경계입니다. 서버 mapLimitZ(32) 와 같아야 합니다.
 
     // ===== 고정 틱 설정 =====
     [Header("고정 틱 (서버 fixedDeltaTime 0.05초와 같아야 합니다)")]
@@ -387,8 +388,10 @@ public class NetworkManager : MonoBehaviour
     // ----- 자기장 선과 [18단계] 아레나 비주얼 -----
     private LineRenderer safeBoundLine;           // 줄어드는 안전 구역 사각 선입니다.
     private LineRenderer mapBorderLine;           // 맵 경계 사각 선입니다. (고정)
-    private float targetSafeBound = 40f;          // 서버가 알려 준 안전 구역 반변 길이입니다.
-    private float displayedSafeBound = 40f;       // 화면에 그리는 안전 구역 반변 길이입니다.
+    private float targetSafeBoundX = 50f;         // 서버가 알려 준 가로 안전 구역 반변 길이입니다.
+    private float targetSafeBoundZ = 25f;         // 서버가 알려 준 세로 안전 구역 반변 길이입니다.
+    private float displayedSafeBoundX = 50f;      // 화면에 그리는 가로 안전 구역 반변 길이입니다.
+    private float displayedSafeBoundZ = 25f;      // 화면에 그리는 세로 안전 구역 반변 길이입니다.
     private GameObject arenaVisualsRoot;          // [18단계] 바닥, 경계 벽, 바깥 덮개를 묶은 부모 오브젝트입니다.
     private readonly GameObject[] zoneWalls = new GameObject[4];   // [18단계] 안전 구역 경계 벽 4개입니다. (북, 남, 동, 서)
     private readonly GameObject[] outsideTints = new GameObject[4]; // [18단계] 안전 구역 바깥 바닥 덮개 4개입니다. (북, 남, 동, 서)
@@ -511,11 +514,14 @@ public class NetworkManager : MonoBehaviour
         CreateArenaVisuals(); // [18단계] 바닥, 경계 벽, 바깥 덮개를 만듭니다.
         mapBorderLine = CreateSquareLine("MapBorderLine", new Color(0.6f, 0.6f, 0.6f, 1f), 0.2f); // 맵 경계선(회색)입니다.
         safeBoundLine = CreateSquareLine("SafeBoundLine", new Color(1f, 0.15f, 0.15f, 1f), 0.4f); // 안전 구역 선(빨강)입니다.
-        targetSafeBound = mapLimit;                 // 안전 구역 목표를 맵 전체로 시작합니다.
-        displayedSafeBound = mapLimit;              // 화면에 그리는 안전 구역도 맵 전체로 시작합니다.
-        SetSquareLine(mapBorderLine, mapLimit);     // 맵 경계선 위치를 정합니다.
-        SetSquareLine(safeBoundLine, displayedSafeBound); // 안전 구역 선의 시작 위치를 정합니다.
-        UpdateZoneVisuals(displayedSafeBound);      // [18단계] 경계 벽과 바깥 덮개도 맞춥니다.
+        targetSafeBoundX = mapLimitX;                                         // 안전 구역 가로 목표를 맵 전체로 시작합니다.
+        targetSafeBoundZ = mapLimitZ;                                         // 안전 구역 세로 목표를 맵 전체로 시작합니다.
+        displayedSafeBoundX = mapLimitX;                                      // 화면에 그리는 가로 안전 구역도 맵 전체로 시작합니다.
+        displayedSafeBoundZ = mapLimitZ;                                      // 화면에 그리는 세로 안전 구역도 맵 전체로 시작합니다.
+        SetRectLine(mapBorderLine, mapLimitX, mapLimitZ);                     // 맵 경계선 위치를 정합니다.
+        SetRectLine(safeBoundLine, displayedSafeBoundX, displayedSafeBoundZ); // 안전 구역 선의 시작 위치를 정합니다.
+        UpdateZoneVisuals(displayedSafeBoundX, displayedSafeBoundZ);          // [18단계] 경계 벽과 바깥 덮개도 맞춥니다.
+
 
         aimLine = CreateAimLine();                                                       // 조준선을 만듭니다.
         myBar = CreateWorldBar(myCharacter, playerHealthBarOffset, playerBarWidth, myBarColor); // [18단계] 내 체력바입니다. (플레이어 높이 오프셋)
@@ -1040,8 +1046,8 @@ public class NetworkManager : MonoBehaviour
     private Vector3 StepPosition(Vector3 pos, Vector2 dir, float mult)
     {
         float step = moveSpeed * fixedTickInterval * mult;              // 한 틱에 움직이는 거리입니다.
-        pos.x = Mathf.Clamp(pos.x + dir.x * step, -mapLimit, mapLimit); // 좌우 이동 후 맵 경계 안으로 가둡니다.
-        pos.z = Mathf.Clamp(pos.z + dir.y * step, -mapLimit, mapLimit); // 앞뒤 이동 후 맵 경계 안으로 가둡니다.
+        pos.x = Mathf.Clamp(pos.x + dir.x * step, -mapLimitX, mapLimitX); // 좌우 이동 후 맵 경계 안으로 가둡니다.
+        pos.z = Mathf.Clamp(pos.z + dir.y * step, -mapLimitZ, mapLimitZ); // 앞뒤 이동 후 맵 경계 안으로 가둡니다.
         return pos;                                                     // 계산된 위치를 돌려줍니다.
     }
 
@@ -1253,9 +1259,11 @@ public class NetworkManager : MonoBehaviour
     // ===== 안전 구역 선과 [18단계] 경계 벽/덮개 갱신 =====
     private void UpdateSafeBoundLine(float dt)
     {
-        displayedSafeBound = Mathf.Lerp(displayedSafeBound, targetSafeBound, 1f - Mathf.Exp(-10f * dt)); // 목표 값 쪽으로 부드럽게 따라갑니다.
-        SetSquareLine(safeBoundLine, displayedSafeBound); // 선의 네 꼭짓점을 새 크기로 맞춥니다.
-        UpdateZoneVisuals(displayedSafeBound);            // 경계 벽과 바깥 덮개도 같은 크기로 맞춥니다.
+        float k = 1f - Mathf.Exp(-10f * dt);
+        displayedSafeBoundX = Mathf.Lerp(displayedSafeBoundX, targetSafeBoundX, k); // 가로 목표 값 쪽으로 부드럽게 따라갑니다.
+        displayedSafeBoundZ = Mathf.Lerp(displayedSafeBoundZ, targetSafeBoundZ, k); // 세로 목표 값 쪽으로 부드럽게 따라갑니다.
+        SetRectLine(safeBoundLine, displayedSafeBoundX, displayedSafeBoundZ);     // 선의 네 꼭짓점을 새 크기로 맞춥니다.
+        UpdateZoneVisuals(displayedSafeBoundX, displayedSafeBoundZ);              // 경계 벽과 바깥 덮개도 같은 크기로 맞춥니다.
     }
 
     private LineRenderer CreateSquareLine(string objName, Color color, float width)
@@ -1272,14 +1280,14 @@ public class NetworkManager : MonoBehaviour
         return lr;                                         // 만든 선을 돌려줍니다.
     }
 
-    private void SetSquareLine(LineRenderer lr, float half)
+    private void SetRectLine(LineRenderer lr, float halfX, float halfZ)
     {
         if (lr == null) return; // 선이 없다면 끝냅니다.
         float y = 0.08f;        // 바닥에 묻히지 않게 살짝 띄웁니다.
-        lr.SetPosition(0, new Vector3(-half, y, -half)); // 왼쪽 아래입니다.
-        lr.SetPosition(1, new Vector3(-half, y, half));  // 왼쪽 위입니다.
-        lr.SetPosition(2, new Vector3(half, y, half));   // 오른쪽 위입니다.
-        lr.SetPosition(3, new Vector3(half, y, -half));  // 오른쪽 아래입니다.
+        lr.SetPosition(0, new Vector3(-halfX, y, -halfZ)); // 왼쪽 아래입니다.
+        lr.SetPosition(1, new Vector3(-halfX, y, halfZ));  // 왼쪽 위입니다.
+        lr.SetPosition(2, new Vector3(halfX, y, halfZ));   // 오른쪽 위입니다.
+        lr.SetPosition(3, new Vector3(halfX, y, -halfZ));  // 오른쪽 아래입니다.
     }
 
     // ===== [18단계] 아레나 비주얼(바닥, 경계 벽, 바깥 덮개) 만들기 =====
@@ -1297,10 +1305,10 @@ public class NetworkManager : MonoBehaviour
             floor.transform.SetParent(arenaVisualsRoot.transform, false);
             floor.transform.position = new Vector3(0f, -0.02f, 0f);        // 바닥 살짝 아래입니다.
             floor.transform.rotation = Quaternion.Euler(90f, 0f, 0f);      // 눕힙니다.
-            floor.transform.localScale = new Vector3(mapLimit * 2f, mapLimit * 2f, 1f); // 80m x 80m 입니다.
+            floor.transform.localScale = new Vector3(mapLimitX * 2f, mapLimitZ * 2f, 1f); // 가로 x 세로 크기입니다.
             Material mat = MakeMaterial(Color.white);                      // 텍스처를 씌울 머티리얼입니다.
             mat.mainTexture = MakeGridTexture();                           // 격자 텍스처를 입힙니다.
-            mat.mainTextureScale = new Vector2(mapLimit * 2f / 5f, mapLimit * 2f / 5f); // 5m 간격으로 반복합니다.
+            mat.mainTextureScale = new Vector2(mapLimitX * 2f / 5f, mapLimitZ * 2f / 5f); // 5m 간격으로 반복합니다.
             floor.GetComponent<Renderer>().material = mat;
         }
 
@@ -1341,25 +1349,26 @@ public class NetworkManager : MonoBehaviour
         return box;
     }
 
-    // 안전 구역 반변 길이(half)에 맞춰 벽 4개와 바깥 덮개 4개의 위치/크기를 맞춥니다.
-    private void UpdateZoneVisuals(float half)
+    // 가로(halfX)·세로(halfZ) 안전 구역 길이에 맞춰 벽 4개와 바깥 덮개 4개의 위치/크기를 맞춥니다.
+    private void UpdateZoneVisuals(float halfX, float halfZ)
     {
-        float map = mapLimit;                 // 맵 경계입니다.
-        float h = zoneWallHeight;             // 벽 높이입니다.
-        float th = 0.15f;                     // 벽 두께입니다.
-        float outer = Mathf.Max(0f, map - half); // 안전 구역 밖 띠의 두께입니다.
+        float h = zoneWallHeight;                   // 벽 높이입니다.
+        float th = 0.15f;                           // 벽 두께입니다.
+        float outerX = Mathf.Max(0f, mapLimitX - halfX); // 가로 안전 구역 밖 띠의 두께입니다.
+        float outerZ = Mathf.Max(0f, mapLimitZ - halfZ); // 세로 안전 구역 밖 띠의 두께입니다.
         // 벽: 0=북(+z), 1=남(-z), 2=동(+x), 3=서(-x)
-        SetBox(zoneWalls[0], new Vector3(0f, h * 0.5f, half), new Vector3(half * 2f, h, th));
-        SetBox(zoneWalls[1], new Vector3(0f, h * 0.5f, -half), new Vector3(half * 2f, h, th));
-        SetBox(zoneWalls[2], new Vector3(half, h * 0.5f, 0f), new Vector3(th, h, half * 2f));
-        SetBox(zoneWalls[3], new Vector3(-half, h * 0.5f, 0f), new Vector3(th, h, half * 2f));
-        // 바깥 덮개: 북/남은 맵 전체 폭, 동/서는 안전 구역 높이만큼입니다.
-        float mid = half + outer * 0.5f; // 띠의 중심 거리입니다.
-        float flat = 0.04f;              // 덮개 두께입니다.
-        SetBox(outsideTints[0], new Vector3(0f, flat, mid), new Vector3(map * 2f, flat, outer));
-        SetBox(outsideTints[1], new Vector3(0f, flat, -mid), new Vector3(map * 2f, flat, outer));
-        SetBox(outsideTints[2], new Vector3(mid, flat, 0f), new Vector3(outer, flat, half * 2f));
-        SetBox(outsideTints[3], new Vector3(-mid, flat, 0f), new Vector3(outer, flat, half * 2f));
+        SetBox(zoneWalls[0], new Vector3(0f, h * 0.5f, halfZ), new Vector3(halfX * 2f, h, th));
+        SetBox(zoneWalls[1], new Vector3(0f, h * 0.5f, -halfZ), new Vector3(halfX * 2f, h, th));
+        SetBox(zoneWalls[2], new Vector3(halfX, h * 0.5f, 0f), new Vector3(th, h, halfZ * 2f));
+        SetBox(zoneWalls[3], new Vector3(-halfX, h * 0.5f, 0f), new Vector3(th, h, halfZ * 2f));
+        // 바깥 덮개: 북/남은 맵 전체 가로 폭, 동/서는 안전 구역 세로 높이만큼입니다.
+        float midX = halfX + outerX * 0.5f;
+        float midZ = halfZ + outerZ * 0.5f;
+        float flat = 0.04f;
+        SetBox(outsideTints[0], new Vector3(0f, flat, midZ), new Vector3(mapLimitX * 2f, flat, outerZ));
+        SetBox(outsideTints[1], new Vector3(0f, flat, -midZ), new Vector3(mapLimitX * 2f, flat, outerZ));
+        SetBox(outsideTints[2], new Vector3(midX, flat, 0f), new Vector3(outerX, flat, halfZ * 2f));
+        SetBox(outsideTints[3], new Vector3(-midX, flat, 0f), new Vector3(outerX, flat, halfZ * 2f));
     }
 
     private void SetBox(GameObject box, Vector3 pos, Vector3 scale)
@@ -1728,7 +1737,8 @@ public class NetworkManager : MonoBehaviour
         lastSnapshotTime = Time.time;           // 받은 시각을 기억합니다.
         phase = snapshot.Phase;                 // 페이즈를 기억합니다.
         matchTime = snapshot.MatchTime;         // 매치 시간을 기억합니다.
-        targetSafeBound = snapshot.SafeBound;   // 안전 구역 목표 크기를 기억합니다.
+        targetSafeBoundX = snapshot.SafeBoundX > 0f ? snapshot.SafeBoundX : snapshot.SafeBound; // 가로 안전 구역 목표 크기를 기억합니다.
+        targetSafeBoundZ = snapshot.SafeBoundZ > 0f ? snapshot.SafeBoundZ : snapshot.SafeBound; // 세로 안전 구역 목표 크기를 기억합니다.
 
         HashSet<long> idsInSnapshot = new HashSet<long>(); // 이번 스냅샷에 있는 상대 플레이어 번호들입니다.
         HashSet<long> allIds = new HashSet<long>();        // 이번 스냅샷의 모든 플레이어 번호입니다.

@@ -53,29 +53,30 @@ namespace GameProtocol {
             "CgoCaHAYBCABKAISDgoGbWF4X2hwGAUgASgCEg4KBnJhZGl1cxgGIAEoAhIQ",
             "Cghpc19hbGl2ZRgHIAEoCBIRCglpc19mdXNpbmcYCCABKAgiUwoKTWV0ZW9y",
             "Wm9uZRIfCghwb3NpdGlvbhgBIAEoCzINLmdhbWUuVmVjdG9yMxIOCgZyYWRp",
-            "dXMYAiABKAISFAoMZXhwbG9kZV90aWNrGAMgASgNIusBCgxSb29tU25hcHNo",
+            "dXMYAiABKAISFAoMZXhwbG9kZV90aWNrGAMgASgNIpcCCgxSb29tU25hcHNo",
             "b3QSIgoHcGxheWVycxgBIAMoCzIRLmdhbWUuUGxheWVyU3RhdGUSEwoLc2Vy",
             "dmVyX3RpY2sYAiABKA0SKgoLcHJvamVjdGlsZXMYAyADKAsyFS5nYW1lLlBy",
             "b2plY3RpbGVTdGF0ZRISCgpzYWZlX2JvdW5kGAQgASgCEhIKCm1hdGNoX3Rp",
             "bWUYBSABKAISDQoFcGhhc2UYBiABKAUSHAoEbW9icxgHIAMoCzIOLmdhbWUu",
-            "TW9iU3RhdGUSIQoHbWV0ZW9ycxgIIAMoCzIQLmdhbWUuTWV0ZW9yWm9uZSJP",
-            "CghTcGF3bkdlbRIOCgZnZW1faWQYASABKAMSHwoIcG9zaXRpb24YAiABKAsy",
-            "DS5nYW1lLlZlY3RvcjMSEgoKZXhwX2Ftb3VudBgDIAEoBSIyCgpDb2xsZWN0",
-            "R2VtEg4KBmdlbV9pZBgBIAEoAxIUCgxjb2xsZWN0b3JfaWQYAiABKAMiPAoO",
-            "TGV2ZWxVcENob2ljZXMSGAoQdGFyZ2V0X3BsYXllcl9pZBgBIAEoAxIQCghj",
-            "YXJkX2lkcxgCIAMoCSJRCglSYW5rRW50cnkSDAoEcmFuaxgBIAEoBRIRCglw",
-            "bGF5ZXJfaWQYAiABKAMSFAoMc3Vydml2ZV90aW1lGAMgASgCEg0KBWtpbGxz",
-            "GAQgASgFIkAKCE1hdGNoRW5kEhEKCXdpbm5lcl9pZBgBIAEoAxIhCghyYW5r",
-            "aW5ncxgCIAMoCzIPLmdhbWUuUmFua0VudHJ5It8CCg1TZXJ2ZXJNZXNzYWdl",
-            "EiYKCHNuYXBzaG90GAEgASgLMhIuZ2FtZS5Sb29tU25hcHNob3RIABIiCgVl",
-            "bnRlchgCIAEoCzIRLmdhbWUuUGxheWVyRW50ZXJIABIiCgVsZWF2ZRgDIAEo",
-            "CzIRLmdhbWUuUGxheWVyTGVhdmVIABIuCgpjb3JyZWN0aW9uGAQgASgLMhgu",
-            "Z2FtZS5Qb3NpdGlvbkNvcnJlY3Rpb25IABIjCglzcGF3bl9nZW0YBSABKAsy",
-            "Di5nYW1lLlNwYXduR2VtSAASJwoLY29sbGVjdF9nZW0YBiABKAsyEC5nYW1l",
-            "LkNvbGxlY3RHZW1IABIwChBsZXZlbF91cF9jaG9pY2VzGAcgASgLMhQuZ2Ft",
-            "ZS5MZXZlbFVwQ2hvaWNlc0gAEiMKCW1hdGNoX2VuZBgIIAEoCzIOLmdhbWUu",
-            "TWF0Y2hFbmRIAEIJCgdwYXlsb2FkQidaFmdhbWVzZXJ2ZXIvc2VydmVyO21h",
-            "aW6qAgxHYW1lUHJvdG9jb2xiBnByb3RvMw=="));
+            "TW9iU3RhdGUSIQoHbWV0ZW9ycxgIIAMoCzIQLmdhbWUuTWV0ZW9yWm9uZRIU",
+            "CgxzYWZlX2JvdW5kX3gYCSABKAISFAoMc2FmZV9ib3VuZF96GAogASgCIk8K",
+            "CFNwYXduR2VtEg4KBmdlbV9pZBgBIAEoAxIfCghwb3NpdGlvbhgCIAEoCzIN",
+            "LmdhbWUuVmVjdG9yMxISCgpleHBfYW1vdW50GAMgASgFIjIKCkNvbGxlY3RH",
+            "ZW0SDgoGZ2VtX2lkGAEgASgDEhQKDGNvbGxlY3Rvcl9pZBgCIAEoAyI8Cg5M",
+            "ZXZlbFVwQ2hvaWNlcxIYChB0YXJnZXRfcGxheWVyX2lkGAEgASgDEhAKCGNh",
+            "cmRfaWRzGAIgAygJIlEKCVJhbmtFbnRyeRIMCgRyYW5rGAEgASgFEhEKCXBs",
+            "YXllcl9pZBgCIAEoAxIUCgxzdXJ2aXZlX3RpbWUYAyABKAISDQoFa2lsbHMY",
+            "BCABKAUiQAoITWF0Y2hFbmQSEQoJd2lubmVyX2lkGAEgASgDEiEKCHJhbmtp",
+            "bmdzGAIgAygLMg8uZ2FtZS5SYW5rRW50cnki3wIKDVNlcnZlck1lc3NhZ2US",
+            "JgoIc25hcHNob3QYASABKAsyEi5nYW1lLlJvb21TbmFwc2hvdEgAEiIKBWVu",
+            "dGVyGAIgASgLMhEuZ2FtZS5QbGF5ZXJFbnRlckgAEiIKBWxlYXZlGAMgASgL",
+            "MhEuZ2FtZS5QbGF5ZXJMZWF2ZUgAEi4KCmNvcnJlY3Rpb24YBCABKAsyGC5n",
+            "YW1lLlBvc2l0aW9uQ29ycmVjdGlvbkgAEiMKCXNwYXduX2dlbRgFIAEoCzIO",
+            "LmdhbWUuU3Bhd25HZW1IABInCgtjb2xsZWN0X2dlbRgGIAEoCzIQLmdhbWUu",
+            "Q29sbGVjdEdlbUgAEjAKEGxldmVsX3VwX2Nob2ljZXMYByABKAsyFC5nYW1l",
+            "LkxldmVsVXBDaG9pY2VzSAASIwoJbWF0Y2hfZW5kGAggASgLMg4uZ2FtZS5N",
+            "YXRjaEVuZEgAQgkKB3BheWxvYWRCJ1oWZ2FtZXNlcnZlci9zZXJ2ZXI7bWFp",
+            "bqoCDEdhbWVQcm90b2NvbGIGcHJvdG8z"));
       descriptor = pbr::FileDescriptor.FromGeneratedCode(descriptorData,
           new pbr::FileDescriptor[] { },
           new pbr::GeneratedClrTypeInfo(null, null, new pbr::GeneratedClrTypeInfo[] {
@@ -94,7 +95,7 @@ namespace GameProtocol {
             new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.ProjectileState), global::GameProtocol.ProjectileState.Parser, new[]{ "ProjectileId", "OwnerId", "Position", "Radius" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.MobState), global::GameProtocol.MobState.Parser, new[]{ "MobId", "Kind", "Position", "Hp", "MaxHp", "Radius", "IsAlive", "IsFusing" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.MeteorZone), global::GameProtocol.MeteorZone.Parser, new[]{ "Position", "Radius", "ExplodeTick" }, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.RoomSnapshot), global::GameProtocol.RoomSnapshot.Parser, new[]{ "Players", "ServerTick", "Projectiles", "SafeBound", "MatchTime", "Phase", "Mobs", "Meteors" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.RoomSnapshot), global::GameProtocol.RoomSnapshot.Parser, new[]{ "Players", "ServerTick", "Projectiles", "SafeBound", "MatchTime", "Phase", "Mobs", "Meteors", "SafeBoundX", "SafeBoundZ" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.SpawnGem), global::GameProtocol.SpawnGem.Parser, new[]{ "GemId", "Position", "ExpAmount" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.CollectGem), global::GameProtocol.CollectGem.Parser, new[]{ "GemId", "CollectorId" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.LevelUpChoices), global::GameProtocol.LevelUpChoices.Parser, new[]{ "TargetPlayerId", "CardIds" }, null, null, null, null),
@@ -4909,6 +4910,8 @@ namespace GameProtocol {
       phase_ = other.phase_;
       mobs_ = other.mobs_.Clone();
       meteors_ = other.meteors_.Clone();
+      safeBoundX_ = other.safeBoundX_;
+      safeBoundZ_ = other.safeBoundZ_;
       _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
     }
 
@@ -5052,6 +5055,35 @@ namespace GameProtocol {
       get { return meteors_; }
     }
 
+    /// <summary>Field number for the "safe_bound_x" field.</summary>
+    public const int SafeBoundXFieldNumber = 9;
+    private float safeBoundX_;
+    /**
+     * <summary>
+     *  [직사각형 맵 추가] 가로(X)·세로(Z) 현재 안전 구역 반변 길이(m)입니다.
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public float SafeBoundX {
+      get { return safeBoundX_; }
+      set {
+        safeBoundX_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "safe_bound_z" field.</summary>
+    public const int SafeBoundZFieldNumber = 10;
+    private float safeBoundZ_;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public float SafeBoundZ {
+      get { return safeBoundZ_; }
+      set {
+        safeBoundZ_ = value;
+      }
+    }
+
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public override bool Equals(object other) {
@@ -5075,6 +5107,8 @@ namespace GameProtocol {
       if (Phase != other.Phase) return false;
       if(!mobs_.Equals(other.mobs_)) return false;
       if(!meteors_.Equals(other.meteors_)) return false;
+      if (!pbc::ProtobufEqualityComparers.BitwiseSingleEqualityComparer.Equals(SafeBoundX, other.SafeBoundX)) return false;
+      if (!pbc::ProtobufEqualityComparers.BitwiseSingleEqualityComparer.Equals(SafeBoundZ, other.SafeBoundZ)) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
 
@@ -5090,6 +5124,8 @@ namespace GameProtocol {
       if (Phase != 0) hash ^= Phase.GetHashCode();
       hash ^= mobs_.GetHashCode();
       hash ^= meteors_.GetHashCode();
+      if (SafeBoundX != 0F) hash ^= pbc::ProtobufEqualityComparers.BitwiseSingleEqualityComparer.GetHashCode(SafeBoundX);
+      if (SafeBoundZ != 0F) hash ^= pbc::ProtobufEqualityComparers.BitwiseSingleEqualityComparer.GetHashCode(SafeBoundZ);
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
       }
@@ -5128,6 +5164,14 @@ namespace GameProtocol {
       }
       mobs_.WriteTo(output, _repeated_mobs_codec);
       meteors_.WriteTo(output, _repeated_meteors_codec);
+      if (SafeBoundX != 0F) {
+        output.WriteRawTag(77);
+        output.WriteFloat(SafeBoundX);
+      }
+      if (SafeBoundZ != 0F) {
+        output.WriteRawTag(85);
+        output.WriteFloat(SafeBoundZ);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
       }
@@ -5158,6 +5202,14 @@ namespace GameProtocol {
       }
       mobs_.WriteTo(ref output, _repeated_mobs_codec);
       meteors_.WriteTo(ref output, _repeated_meteors_codec);
+      if (SafeBoundX != 0F) {
+        output.WriteRawTag(77);
+        output.WriteFloat(SafeBoundX);
+      }
+      if (SafeBoundZ != 0F) {
+        output.WriteRawTag(85);
+        output.WriteFloat(SafeBoundZ);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
       }
@@ -5184,6 +5236,12 @@ namespace GameProtocol {
       }
       size += mobs_.CalculateSize(_repeated_mobs_codec);
       size += meteors_.CalculateSize(_repeated_meteors_codec);
+      if (SafeBoundX != 0F) {
+        size += 1 + 4;
+      }
+      if (SafeBoundZ != 0F) {
+        size += 1 + 4;
+      }
       if (_unknownFields != null) {
         size += _unknownFields.CalculateSize();
       }
@@ -5212,6 +5270,12 @@ namespace GameProtocol {
       }
       mobs_.Add(other.mobs_);
       meteors_.Add(other.meteors_);
+      if (other.SafeBoundX != 0F) {
+        SafeBoundX = other.SafeBoundX;
+      }
+      if (other.SafeBoundZ != 0F) {
+        SafeBoundZ = other.SafeBoundZ;
+      }
       _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
     }
 
@@ -5263,6 +5327,14 @@ namespace GameProtocol {
             meteors_.AddEntriesFrom(input, _repeated_meteors_codec);
             break;
           }
+          case 77: {
+            SafeBoundX = input.ReadFloat();
+            break;
+          }
+          case 85: {
+            SafeBoundZ = input.ReadFloat();
+            break;
+          }
         }
       }
     #endif
@@ -5312,6 +5384,14 @@ namespace GameProtocol {
           }
           case 66: {
             meteors_.AddEntriesFrom(ref input, _repeated_meteors_codec);
+            break;
+          }
+          case 77: {
+            SafeBoundX = input.ReadFloat();
+            break;
+          }
+          case 85: {
+            SafeBoundZ = input.ReadFloat();
             break;
           }
         }
