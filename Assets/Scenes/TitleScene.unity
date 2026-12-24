@@ -1045,7 +1045,7 @@ MonoBehaviour:
   titleSceneName: TitleScene
   lobbySceneName: LobbyScene
   gameSceneName: Game_BattleRoyale
-  autoLoginOnTitle: 0
+  autoLoginOnTitle: 1
   httpBaseUrl: https://localhost
   wsUrl: ws://localhost/ws
   allowSelfSignedInEditor: 1
@@ -1085,8 +1085,8 @@ MonoBehaviour:
   modelYawOffset: 0
   healthBarPrefab: {fileID: 3639879442998053036, guid: 08770238c3165a9499c73285ac05ea23, type: 3}
   playerHealthBarOffset: 2
-  monsterHealthBarOffset: 3
-  bossHealthBarOffset: 6
+  monsterHealthBarOffset: 4
+  bossHealthBarOffset: 8
   playerBarWidth: 3
   mobBarWidth: 2.4
   bossBarWidth: 5
@@ -1441,8 +1441,8 @@ MonoBehaviour:
       m_Calls: []
   m_text: "\u200B"
   m_TextDirection: 0
-  m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
-  m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: db6aecf3d89f6d640b6cba6b9bb2d456, type: 2}
+  m_sharedMaterial: {fileID: -7474247058407627025, guid: db6aecf3d89f6d640b6cba6b9bb2d456, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
