@@ -339,7 +339,7 @@ MonoBehaviour:
       type: {class: URPLightFalloffSettings, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.Runtime}
       data:
         m_Version: 1
-        m_LightFalloffMode: 0
+        m_LightFalloffMode: 1
     - rid: 6250772379393064962
       type: {class: SurfaceCacheRenderPipelineResourceSet, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.Runtime}
       data:

@@ -154,7 +154,7 @@ public class NetworkManager : MonoBehaviour
     public long MyPlayerId { get; private set; } = 0;     // 서버가 붙여 준 내 플레이어 번호입니다.
     public bool IsLoggedIn { get; private set; } = false; // 로그인이 성공했는지 나타냅니다.
     public bool IsConnected { get { return websocket != null && websocket.State == WebSocketState.Open; } } // 웹소켓이 열려 있는지 나타냅니다.
-
+    public Vector3 MyWorldPosition { get { return myCharacter != null ? myCharacter.position : predictedPos; } } // 거리 계산용 내 월드 위치입니다.
     public string Nickname { get; private set; } = "";    // 내가 정한 닉네임입니다. (내 기기에만 저장됩니다)
     private const string NicknamePrefsKey = "player_nickname"; // PlayerPrefs 저장 이름표입니다.
     private const int MaxNicknameLength = 12;             // 닉네임 최대 글자 수입니다.
@@ -310,8 +310,11 @@ public class NetworkManager : MonoBehaviour
     private MatchEnd lastMatchEnd = null;         // 마지막으로 받은 매치 종료 정보입니다.
 
     private bool hasPrevMy = false;                                                    // 내 이전 값을 기록했는지 나타냅니다.
+    private int prevMyLevel = 0;                                                       // [19] 이전 레벨입니다.
+    private bool prevMyDead = false;                                                   // [19] 이전 사망 상태입니다.
     private readonly Dictionary<long, float> otherHp = new Dictionary<long, float>();  // 상대 플레이어별 이전 체력입니다.
     private readonly Dictionary<long, float> mobHp = new Dictionary<long, float>();    // 몬스터별 이전 체력입니다.
+    private readonly Dictionary<int, Vector3> activeMeteors = new Dictionary<int, Vector3>(); // [19] 유성 폭발 위치 추적용입니다
 
     private uint lastServerTick = 0;              // 마지막으로 받은 스냅샷의 서버 틱입니다.
     private float lastSnapshotTime = 0f;          // 그 스냅샷을 받은 유니티 시각(초)입니다.
@@ -560,7 +563,7 @@ public class NetworkManager : MonoBehaviour
         Vector3 desired = focusTarget.position; // 카메라가 바라보고 싶은 지점입니다.
         if (!cameraFocusInit || !spectating) { cameraFocus = desired; cameraFocusInit = true; } // 내 캐릭터는 즉시 따라갑니다.
         else cameraFocus = Vector3.Lerp(cameraFocus, desired, 1f - Mathf.Exp(-spectateFollowSpeed * Time.deltaTime)); // 관전 중에는 부드럽게 따라갑니다.
-        cam.transform.position = cameraFocus + cameraOffset; // 바라보는 지점 위쪽 뒤에 놓습니다.
+        cam.transform.position = cameraFocus + cameraOffset + (BattleVFXManager.Instance != null ? BattleVFXManager.Instance.ShakeOffset : Vector3.zero); // 흔들림 오프셋 추가
         cam.transform.LookAt(cameraFocus);                   // 그 지점을 바라봅니다.
     }
 
@@ -649,15 +652,28 @@ public class NetworkManager : MonoBehaviour
             Vector3 head = myCharacter.position + Vector3.up * floatingTextHeight;
             if (!myIsDead) // 이전에 살아 있었다면 (부활로 체력이 가득 차는 순간은 제외됩니다)
             {
-                if (p.Hp < myHp - 0.01f) SpawnFloating(head, "-" + Mathf.CeilToInt(myHp - p.Hp), myDamageColor); // 내가 맞았으니 빨강입니다.
+                if (p.Hp < myHp - 0.01f)
+                {
+                    SpawnFloating(head, "-" + Mathf.CeilToInt(myHp - p.Hp), myDamageColor); // 내가 맞았으니 빨강입니다.
+                    BattleVFXManager.Flash(myCharacter.gameObject, myDamageColor); // [19] 내 캐릭터 피격 플래시
+                    BattleVFXManager.ShakeSelf(); // 내 피격 약한 카메라 흔들림
+                    AudioManager.Sfx(SfxType.Hit, 0.8f); // 피격 효과음
+                }
                 else if (p.Hp > myHp + 0.01f && !p.IsDead && myHp > 0f) SpawnFloating(head, "+" + Mathf.CeilToInt(p.Hp - myHp), healColor); // 초록 회복 글자입니다.
             }
             int gain = 0;
             if (p.Level == myLevel && p.Exp > myExp) gain = p.Exp - myExp;                 // 같은 레벨에서 늘었다면 차이입니다.
             else if (p.Level == myLevel + 1) gain = (myNextExp - myExp) + p.Exp;           // 한 레벨 올랐다면 남은 양 + 새 경험치입니다.
             if (gain > 0) SpawnFloating(head + Vector3.up * 0.8f, "+" + gain + " EXP", expColor); // 시안색으로 조금 더 위에 띄웁니다.
+            if (p.Level > prevMyLevel && prevMyLevel > 0) // 레벨이 올랐다면
+            {
+                BattleVFXManager.LevelUp(myCharacter.position); // 발밑 빛 기둥 파티클
+                AudioManager.Sfx(SfxType.LevelUp); //레벨 업 효과음
+            }
+            if (!prevMyDead && p.IsDead) AudioManager.Sfx(SfxType.Death); //    내 사망 효과음
         }
         hasPrevMy = true;
+        prevMyLevel = p.Level; prevMyDead = p.IsDead;
     }
 
     // ===== 조준선 도우미들 =====
@@ -821,7 +837,9 @@ public class NetworkManager : MonoBehaviour
         Array.Clear(myCardLevels, 0, myCardLevels.Length);
         phase = 0; matchTime = 0f;
         hasPrevMy = false; otherHp.Clear(); mobHp.Clear(); // 재접속 직후 값 변화가 데미지로 오인되지 않게 합니다.
-        if (myVisual != null) myVisual.SetDead(false);     // [18.5] 내 캐릭터 사망 연출도 되돌립니다.
+        prevMyLevel = 0; prevMyDead = false; activeMeteors.Clear();
+        BattleVFXManager.ResetShake();
+        if (myVisual != null) myVisual.SetDead(false);     // 내 캐릭터 사망 연출도 되돌립니다.
         ClearGemViews();
     }
 
@@ -930,6 +948,7 @@ public class NetworkManager : MonoBehaviour
         if (pendingChoices == null || index < 0 || index >= pendingChoices.Count) return;
         ClientMessage msg = new ClientMessage { SelectCard = new SelectCard { CardIndex = index } };
         SendBytes(msg.ToByteArray());
+        AudioManager.Sfx(SfxType.CardSelect); // 카드 선택 효과음을 재생합니다.
         Debug.Log("[카드 선택] " + index + "번 카드를 선택했습니다.");
         pendingChoices = null; // 선택 대기를 지웁니다.
     }
@@ -1388,7 +1407,16 @@ public class NetworkManager : MonoBehaviour
     private void HandleCollectGem(CollectGem c)
     {
         GameObject go;
-        if (gemViews.TryGetValue(c.GemId, out go)) { if (go != null) Destroy(go); gemViews.Remove(c.GemId); }
+        if (gemViews.TryGetValue(c.GemId, out go))
+        {
+            if (go != null)
+            {
+                BattleVFXManager.GemCollect(go.transform.position);
+                AudioManager.SfxAt(SfxType.Pickup, go.transform.position);
+                Destroy(go);
+            }
+            gemViews.Remove(c.GemId);
+        }
         if (c.CollectorId == MyPlayerId) Debug.Log("[보석] 내가 보석 " + c.GemId + " 을(를) 주웠습니다.");
     }
 
@@ -1410,6 +1438,7 @@ public class NetworkManager : MonoBehaviour
     private void HandleMatchEnd(MatchEnd end)
     {
         matchEnded = true; lastMatchEnd = end; pendingChoices = null;
+        AudioManager.MatchEnded(end.WinnerId == MyPlayerId); // BGM 페이드아웃 및 승리 시 승리음 재생
         Debug.Log("[매치 종료] 우승자 = " + end.WinnerId);
         foreach (RankEntry r in end.Rankings) Debug.Log("  " + r.Rank + "위  플레이어 " + r.PlayerId + "  생존 " + r.SurviveTime.ToString("F1") + "초  킬 " + r.Kills);
         OnMatchEnded?.Invoke(end);
@@ -1420,6 +1449,7 @@ public class NetworkManager : MonoBehaviour
     {
         lastServerTick = snapshot.ServerTick; lastSnapshotTime = Time.time; // 서버 틱과 받은 시각을 기억합니다.
         phase = snapshot.Phase; matchTime = snapshot.MatchTime;
+        AudioManager.Phase(phase);  // 페이즈 변화에 맞춰 전투/보스 BGM 자동 전환
         targetSafeBoundX = snapshot.SafeBoundX > 0f ? snapshot.SafeBoundX : snapshot.SafeBound; // 가로 안전 구역 목표 크기입니다.
         targetSafeBoundZ = snapshot.SafeBoundZ > 0f ? snapshot.SafeBoundZ : snapshot.SafeBound; // 세로 안전 구역 목표 크기입니다.
         HashSet<long> idsInSnapshot = new HashSet<long>(); // 이번 스냅샷에 있는 상대 플레이어 번호들입니다.
@@ -1455,7 +1485,12 @@ public class NetworkManager : MonoBehaviour
             if (found && otherHp.TryGetValue(p.PlayerId, out prevHp) && prevHp > 0f)
             {
                 Vector3 head = pos + Vector3.up * floatingTextHeight;
-                if (p.Hp < prevHp - 0.01f) SpawnFloating(head, "-" + Mathf.CeilToInt(prevHp - p.Hp), damageColor);
+                if (p.Hp < prevHp - 0.01f)
+                {
+                    SpawnFloating(head, "-" + Mathf.CeilToInt(prevHp - p.Hp), damageColor);
+                    BattleVFXManager.Flash(existing, Color.white);  // 상대 플레이어 하얀 피격 플래시
+                    AudioManager.SfxAt(SfxType.Hit, pos); // 적중 효과음
+                }
                 else if (p.Hp > prevHp + 0.01f && !p.IsDead) SpawnFloating(head, "+" + Mathf.CeilToInt(p.Hp - prevHp), healColor);
             }
             otherHp[p.PlayerId] = p.Hp;
@@ -1507,8 +1542,10 @@ public class NetworkManager : MonoBehaviour
                 go.name = "Projectile_" + ps.ProjectileId;
                 v = new ProjView { go = go, target = pos, scaleToServer = scaleToServer };
                 projViews[ps.ProjectileId] = v;
+                BattleVFXManager.Muzzle(pos); // 투사체 발사 불꽃
+                AudioManager.SfxAt(SfxType.Shoot, pos); // 발사 효과음
 
-                PlayerVisualController shooter; // [18.5] 쏜 상대의 비주얼입니다.
+                PlayerVisualController shooter; // 쏜 상대의 비주얼입니다.
                 if (!mine && otherVisuals.TryGetValue(ps.OwnerId, out shooter) && shooter != null)
                 {
                     shooter.SetLookDirection(pos - shooter.transform.position); // 투사체가 나간 방향을 바라봅니다.
@@ -1520,7 +1557,15 @@ public class NetworkManager : MonoBehaviour
         }
         List<long> gone = new List<long>();
         foreach (long id in projViews.Keys) { if (!seen.Contains(id)) gone.Add(id); }
-        foreach (long id in gone) { if (projViews[id].go != null) Destroy(projViews[id].go); projViews.Remove(id); }
+        foreach (long id in gone)
+        {
+            if (projViews[id].go != null)
+            {
+                BattleVFXManager.Impact(projViews[id].go.transform.position); // 투사체 적중/소멸 스파크
+                Destroy(projViews[id].go);
+            }
+            projViews.Remove(id);
+        }
     }
 
     // ===== 몬스터 ([18.5] 죽음/부활을 컨트롤러에 전달합니다) =====
@@ -1552,12 +1597,21 @@ public class NetworkManager : MonoBehaviour
             if (mobHp.TryGetValue(ms.MobId, out prevHp) && prevHp > 0f) // 이전 체력이 기록되어 있다면
             {
                 Vector3 head = pos + Vector3.up * (ms.Kind == 3 ? 3f : ms.Radius + 1f); // 머리 위 글자 시작 위치입니다.
-                if (ms.Hp < prevHp - 0.01f) SpawnFloating(head, "-" + Mathf.CeilToInt(prevHp - ms.Hp), damageColor); // 체력이 줄었으면 피해 숫자를 띄웁니다.
+                if (ms.Hp < prevHp - 0.01f)
+                {
+                    SpawnFloating(head, "-" + Mathf.CeilToInt(prevHp - ms.Hp), damageColor); // 체력이 줄었으면 피해 숫자를 띄웁니다.
+                    BattleVFXManager.Flash(v.go, Color.white); // 몬스터 하얀 피격 플래시
+                    AudioManager.SfxAt(SfxType.Hit, pos); // 적중 효과음
+                }
                 else if (ms.Hp > prevHp + 0.01f && ms.IsAlive) SpawnFloating(head, "+" + Mathf.CeilToInt(ms.Hp - prevHp), healColor); // 체력이 늘었으면 회복 숫자를 띄웁니다.
             }
             mobHp[ms.MobId] = ms.Hp; // 이번 체력을 기록해 둡니다.
 
-            if (!v.fusing && ms.IsFusing && v.visual != null) v.visual.TriggerAttack(); // 광폭화/자폭 경고가 막 시작되었다면 공격 모션을 1회 재생합니다.
+            if (!v.fusing && ms.IsFusing)
+            {
+                if (v.visual != null) v.visual.TriggerAttack(); // 광폭화/자폭 경고가 막 시작되었다면 공격 모션을 1회 재생합니다.
+                if (ms.Kind == 3) BattleVFXManager.Enrage(pos, ms.Radius); // [19] 보스 광폭화 붉은 오라 파동
+            }
             if (ms.Kind == 3 && ms.IsAlive && v.visual != null) // [18.5] 살아 있는 아레나 워든 보스의 근접 강타(사거리 2.2m) 모션 연동입니다.
             {
                 Vector3 nearestDir = Vector3.zero; // 가장 가까운 플레이어를 향하는 방향입니다.
@@ -1596,6 +1650,12 @@ public class NetworkManager : MonoBehaviour
                 v.dead = true;                                          // 사망 표시를 켭니다.
                 v.deadDestroyTime = Time.time + 1.5f;                   // 1.5초 동안 사망 모션을 보여 준 뒤 파괴하도록 예약합니다.
                 if (v.visual != null) v.visual.SetDead(true);           // 비주얼 컨트롤러에 사망 애니메이션 재생을 알립니다.
+                if (ms.Kind == 1 || ms.Kind == 2)
+                {
+                    BattleVFXManager.Explosion(pos, ms.Radius * 2.5f);  // 범위 폭발 파티클
+                    BattleVFXManager.ShakeNear(pos); // 반경 8m 이내 강한 카메라 흔들림
+                    AudioManager.SfxAt(SfxType.Explosion, pos); // 폭발 효과음
+                }
             }
         }
         List<long> gone = new List<long>(); // 이번 스냅샷에서 사라진 몬스터 번호 목록입니다.
@@ -1653,11 +1713,24 @@ public class NetworkManager : MonoBehaviour
         {
             GameObject z = meteorViews[i];
             if (z == null) continue;
-            if (i >= list.Count) { z.SetActive(false); continue; }
+            if (i >= list.Count)
+            {
+                Vector3 lastPos;
+                if (activeMeteors.TryGetValue(i, out lastPos)) // 방금까지 장판이 있었다면 폭발 시점입니다.
+                {
+                    BattleVFXManager.Meteor(lastPos, 3f); // 화염 유성 폭발 파티클
+                    BattleVFXManager.ShakeNear(lastPos); //  강한 카메라 흔들림
+                    AudioManager.SfxAt(SfxType.Explosion, lastPos); // 폭발 효과음
+                    activeMeteors.Remove(i);
+                }
+                z.SetActive(false);
+                continue;
+            }
             MeteorZone mz = list[i];
             if (mz.Position == null) { z.SetActive(false); continue; }
             z.SetActive(true);
             z.transform.position = new Vector3(mz.Position.X, 0.06f, mz.Position.Z);
+            activeMeteors[i] = z.transform.position; // 다음 프레임 폭발 감지용 위치 기록
             z.transform.localScale = new Vector3(mz.Radius * 2f, 0.01f, mz.Radius * 2f);
             long remain = (long)mz.ExplodeTick - (long)serverTick;     // 남은 틱입니다.
             float t = Mathf.Clamp01(1f - remain / meteorDelayTicks);   // 0(막 예약됨) ~ 1(곧 폭발) 진행도입니다.
