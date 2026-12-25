@@ -136,3 +136,8 @@ crashlytics-build.properties
 
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
+
+# Google Antigravity / VS Code 로컬 개인 설정 및 임시 파일
+.antigravity/
+.vscode/
+*.local.md

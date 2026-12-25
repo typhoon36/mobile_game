@@ -269,6 +269,7 @@ GameObject:
   - component: {fileID: 296765383}
   - component: {fileID: 296765382}
   - component: {fileID: 296765381}
+  - component: {fileID: 296765384}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -350,6 +351,50 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &296765384
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 296765380}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a79441f348de89743a2939f4d699eac1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalCameraData
+  m_RenderShadows: 1
+  m_RequiresDepthTextureOption: 2
+  m_RequiresOpaqueTextureOption: 2
+  m_CameraType: 0
+  m_Cameras: []
+  m_RendererIndex: -1
+  m_VolumeLayerMask:
+    serializedVersion: 2
+    m_Bits: 1
+  m_VolumeTrigger: {fileID: 0}
+  m_VolumeFrameworkUpdateModeOption: 2
+  m_RenderPostProcessing: 0
+  m_Antialiasing: 0
+  m_AntialiasingQuality: 2
+  m_StopNaN: 0
+  m_Dithering: 0
+  m_ClearDepth: 1
+  m_AllowXRRendering: 1
+  m_AllowHDROutput: 1
+  m_UseScreenCoordOverride: 0
+  m_ScreenSizeOverride: {x: 0, y: 0, z: 0, w: 0}
+  m_ScreenCoordScaleBias: {x: 0, y: 0, z: 0, w: 0}
+  m_RequiresDepthTexture: 0
+  m_RequiresColorTexture: 0
+  m_TaaSettings:
+    m_Quality: 3
+    m_FrameInfluence: 0.1
+    m_JitterScale: 1
+    m_MipBias: 0
+    m_VarianceClampScale: 0.9
+    m_ContrastAdaptiveSharpening: 0
+  m_Version: 2
 --- !u!1 &311023454
 GameObject:
   m_ObjectHideFlags: 0
@@ -1045,7 +1090,7 @@ MonoBehaviour:
   titleSceneName: TitleScene
   lobbySceneName: LobbyScene
   gameSceneName: Game_BattleRoyale
-  autoLoginOnTitle: 1
+  autoLoginOnTitle: 0
   httpBaseUrl: https://localhost
   wsUrl: ws://localhost/ws
   allowSelfSignedInEditor: 1
@@ -1381,6 +1426,68 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1289361412}
   m_CullTransparentMesh: 1
+--- !u!1 &1736556222
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1736556224}
+  - component: {fileID: 1736556223}
+  m_Layer: 0
+  m_Name: BattleVFXManager
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1736556223
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1736556222}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 735212426553c5f4ca11dc60ee7e95a0, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BattleVFXManager
+  enableVfx: 1
+  enableShake: 1
+  enableHitFlash: 1
+  muzzleFlashPrefab: {fileID: 0}
+  hitImpactPrefab: {fileID: 194062, guid: 8c27aeead6d968e4ba986702d6b84335, type: 3}
+  explosionPrefab: {fileID: 191186, guid: 079954accd64b32419ec069129c81273, type: 3}
+  meteorImpactPrefab: {fileID: 0}
+  bossEnragePrefab: {fileID: 0}
+  gemCollectPrefab: {fileID: 120410, guid: 6636b3078b0905e489f698a11b7a6b6b, type: 3}
+  levelUpPrefab: {fileID: 110790, guid: 0f75f6db4a318f54382e0c98b2226db8, type: 3}
+  defaultPrefabLifetime: 2
+  maxShakeAmplitude: 0.9
+  shakeFrequency: 22
+  traumaDecayPerSecond: 1.8
+  strongShakeRadius: 8
+  selfHitTrauma: 0.25
+  flashDuration: 0.1
+  flashStrength: 0.75
+--- !u!4 &1736556224
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1736556222}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1738074466
 GameObject:
   m_ObjectHideFlags: 0
@@ -1776,6 +1883,70 @@ MonoBehaviour:
   normalColor: {r: 0.85, g: 0.92, b: 1, a: 1}
   errorColor: {r: 1, g: 0.4, b: 0.4, a: 1}
   okColor: {r: 0.5, g: 1, b: 0.6, a: 1}
+--- !u!1 &1938906446
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1938906448}
+  - component: {fileID: 1938906447}
+  m_Layer: 0
+  m_Name: AudioManager
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1938906447
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1938906446}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7218f01dc4be81d468d9c3ce0dd29fdb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AudioManager
+  lobbyBgm: {fileID: 8300000, guid: d25bfa5075e3df242bf6c07b6471dbdc, type: 3}
+  battleBgm: {fileID: 8300000, guid: 725c2ef9cc31ac442bb6980af719cd37, type: 3}
+  bossBgm: {fileID: 8300000, guid: db12ff633aa404c42b0984a69319cf6d, type: 3}
+  bgmFadeSeconds: 1
+  sfxShoot: {fileID: 8300000, guid: a1799a1dddb6d194cb1fe0db630905eb, type: 3}
+  sfxHit: {fileID: 8300000, guid: 358e0b1f8fcbcb541820a5ee7753c580, type: 3}
+  sfxExplosion: {fileID: 8300000, guid: 4df6b45db5ed38e45b0e8fdefff4a6f2, type: 3}
+  sfxPickup: {fileID: 8300000, guid: 083227cd5c21ac94d8c4fb16dbd0b2d8, type: 3}
+  sfxLevelUp: {fileID: 8300000, guid: 46eb603064e26234c92404e83846d887, type: 3}
+  sfxCardSelect: {fileID: 8300000, guid: 41eb1c472f54104418d779cba2e945fc, type: 3}
+  sfxDeath: {fileID: 8300000, guid: 60d586291832aa64ab89456edc93412b, type: 3}
+  sfxVictory: {fileID: 8300000, guid: e4ebdf31dba77ee4eb28b09220656a68, type: 3}
+  sfxButtonClick: {fileID: 8300000, guid: a1ab9fc6407dd35469dcd7359047a3d0, type: 3}
+  defaultBgmVolume: 0.5
+  defaultSfxVolume: 0.8
+  sfxPoolSize: 8
+  sfxMinInterval: 0.04
+  maxHearDistance: 35
+  gameSceneName: Game_BattleRoyale
+  autoHookButtons: 1
+--- !u!4 &1938906448
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1938906446}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -1785,3 +1956,5 @@ SceneRoots:
   - {fileID: 311023458}
   - {fileID: 463306185}
   - {fileID: 1032722841}
+  - {fileID: 1938906448}
+  - {fileID: 1736556224}
