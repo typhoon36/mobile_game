@@ -6,7 +6,7 @@ using UnityEngine.SceneManagement;  // 씬이 바뀔 때 BGM 을 고르기 위�
 using UnityEngine.UI;               // Button 에 클릭음을 연결하기 위해 씁니다.
 
 // 효과음 종류입니다. (다른 스크립트가 이 이름으로 소리를 부릅니다)
-public enum SfxType { Shoot, Hit, Explosion, Pickup, LevelUp, CardSelect, Death, Victory, ButtonClick }
+public enum SfxType { Shoot, Hit, Explosion, Pickup, LevelUp, CardSelect, Death, Victory, ButtonClick, BossShoot, BossChargeWarn, BossChargeImpact }
 
 // BGM 과 효과음을 담당하는 싱글톤입니다. (씬이 바뀌어도 사라지지 않습니다)
 public class AudioManager : MonoBehaviour
@@ -31,6 +31,11 @@ public class AudioManager : MonoBehaviour
     [SerializeField] private AudioClip sfxDeath;        // 사망입니다.
     [SerializeField] private AudioClip sfxVictory;      // 매치 승리입니다.
     [SerializeField] private AudioClip sfxButtonClick;  // UI 버튼 클릭입니다.
+
+    [Header("SFX - 보스 패턴 (비워 두면 기본 효과음 폴백)")]
+    [SerializeField] private AudioClip sfxBossShoot;        // 보스 투사체 발사입니다. (비우면 sfxShoot 저피치 폴백)
+    [SerializeField] private AudioClip sfxBossChargeWarn;   // 보스 돌진 전조 경고입니다. (비우면 무음)
+    [SerializeField] private AudioClip sfxBossChargeImpact; // 보스 돌진 종료 충격파입니다. (비우면 sfxExplosion 저피치 폴백)
 
     // ===== 볼륨과 풀 설정 =====
     [Header("볼륨 / 풀")]
@@ -214,8 +219,10 @@ public class AudioManager : MonoBehaviour
     }
 
     // ===== 효과음 =====
-    private AudioClip GetClip(SfxType t)
+    // 효과음 종류에 맞는 클립과 피치 범위를 돌려줍니다. (보스 전용 슬롯이 비어 있으면 기본 효과음의 저피치 폴백을 씁니다)
+    private AudioClip GetClip(SfxType t, out float pitchMin, out float pitchMax)
     {
+        pitchMin = 0.95f; pitchMax = 1.05f;               // 기본 피치 흔들림 범위입니다.
         switch (t)
         {
             case SfxType.Shoot: return sfxShoot;
@@ -226,6 +233,16 @@ public class AudioManager : MonoBehaviour
             case SfxType.CardSelect: return sfxCardSelect;
             case SfxType.Death: return sfxDeath;
             case SfxType.Victory: return sfxVictory;
+            case SfxType.BossShoot:
+                if (sfxBossShoot != null) return sfxBossShoot; // 전용 클립이 있으면 그대로 씁니다.
+                pitchMin = 0.78f; pitchMax = 0.88f;            // 비어 있으면 일반 발사음을 낮게 변조해 보스 느낌을 냅니다.
+                return sfxShoot;
+            case SfxType.BossChargeWarn:
+                return sfxBossChargeWarn;                      // 비어 있으면 null 이 반환되어 무음으로 안전하게 건너뜁니다.
+            case SfxType.BossChargeImpact:
+                if (sfxBossChargeImpact != null) return sfxBossChargeImpact; // 전용 클립이 있으면 그대로 씁니다.
+                pitchMin = 0.75f; pitchMax = 0.85f;            // 비어 있으면 폭발음을 낮게 변조해 묵직한 충격음을 냅니다.
+                return sfxExplosion;
             default: return sfxButtonClick;
         }
     }
@@ -233,14 +250,16 @@ public class AudioManager : MonoBehaviour
     private void PlayType(SfxType t, float volume)
     {
         if (t == SfxType.CardSelect) lastCardSelectTime = Time.unscaledTime; // 클릭음 중복을 막기 위해 기록합니다.
-        AudioClip clip = GetClip(t);
+        float pitchMin, pitchMax;
+        AudioClip clip = GetClip(t, out pitchMin, out pitchMax);
         if (clip == null) return;                         // 클립이 비어 있으면 조용히 무시합니다.
-        PlayClip(clip, volume);
+        PlayClip(clip, volume, pitchMin, pitchMax);
     }
 
     private void PlayTypeAt(SfxType t, Vector3 pos)
     {
-        AudioClip clip = GetClip(t);
+        float pitchMin, pitchMax;
+        AudioClip clip = GetClip(t, out pitchMin, out pitchMax);
         if (clip == null) return;
         float vol = 1f;
         if (NetworkManager.Instance != null)              // 내 위치와의 거리로 볼륨을 정합니다.
@@ -250,10 +269,10 @@ public class AudioManager : MonoBehaviour
             vol = Mathf.Clamp01(1f - d / maxHearDistance);
             if (vol < 0.05f) return;                      // 너무 멀면 재생하지 않습니다.
         }
-        PlayClip(clip, vol);
+        PlayClip(clip, vol, pitchMin, pitchMax);
     }
 
-    private void PlayClip(AudioClip clip, float volume)
+    private void PlayClip(AudioClip clip, float volume, float pitchMin = 0.95f, float pitchMax = 1.05f)
     {
         if (muted || sfxVolume <= 0f) return;             // 음소거면 재생하지 않습니다.
         float last;
@@ -266,7 +285,7 @@ public class AudioManager : MonoBehaviour
         }
         if (src == null) { src = sfxSources[nextSfx]; nextSfx = (nextSfx + 1) % sfxSources.Length; } // 모두 사용 중이면 가장 오래된 것을 덮어씁니다.
         src.clip = clip;
-        src.pitch = Random.Range(0.95f, 1.05f);           // 같은 소리가 반복돼도 단조롭지 않게 합니다.
+        src.pitch = Random.Range(pitchMin, pitchMax);     // 같은 소리가 반복돼도 단조롭지 않게 피치 범위를 적용합니다.
         src.volume = Mathf.Clamp01(volume * sfxVolume);
         src.Play();
     }

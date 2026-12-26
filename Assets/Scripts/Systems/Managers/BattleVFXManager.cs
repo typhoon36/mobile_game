@@ -21,6 +21,8 @@ public class BattleVFXManager : MonoBehaviour
     [SerializeField] private GameObject explosionPrefab;     // 캡슐/드론 폭발입니다.
     [SerializeField] private GameObject meteorImpactPrefab;  // 유성 폭발입니다.
     [SerializeField] private GameObject bossEnragePrefab;    // 보스 광폭화 오라입니다.
+    [SerializeField] private GameObject bossMuzzlePrefab;       // 보스 에너지탄 발사 불꽃입니다.
+    [SerializeField] private GameObject bossChargeImpactPrefab; // 보스 돌진 종료 충격파/폭발입니다.
     [SerializeField] private GameObject gemCollectPrefab;    // 보석 획득 반짝임입니다.
     [SerializeField] private GameObject levelUpPrefab;       // 레벨업 빛기둥입니다.
     [SerializeField] private float defaultPrefabLifetime = 3f; // 프리팹의 재생 시간을 알 수 없을 때 지우는 시간(초)입니다.
@@ -75,6 +77,8 @@ public class BattleVFXManager : MonoBehaviour
     public static void Explosion(Vector3 p, float r) { if (Instance != null) Instance.PlayExplosion(p, r); }
     public static void Meteor(Vector3 p, float r) { if (Instance != null) Instance.PlayMeteor(p, r); }
     public static void Enrage(Vector3 p, float r) { if (Instance != null) Instance.PlayEnrage(p, r); }
+    public static void BossMuzzle(Vector3 p) { if (Instance != null) Instance.PlayBossMuzzle(p); }
+    public static void BossChargeImpact(Vector3 p, float r) { if (Instance != null) Instance.PlayBossChargeImpact(p, r); }
     public static void GemCollect(Vector3 p) { if (Instance != null) Instance.PlayGemCollect(p); }
     public static void LevelUp(Vector3 p) { if (Instance != null) Instance.PlayLevelUp(p); }
     public static void ShakeSelf() { if (Instance != null) Instance.AddTrauma(Instance.selfHitTrauma); }
@@ -148,8 +152,8 @@ public class BattleVFXManager : MonoBehaviour
     private void PlayMeteor(Vector3 p, float radius)
     {
         if (!enableVfx) return;
-        if (SpawnPrefab(meteorImpactPrefab, p)) return;
-        float k = Mathf.Max(0.5f, radius / 3f);
+        float k = Mathf.Max(0.5f, radius / 3f);                         // 서버 반경(2.5m/3.0m)에 맞춘 크기 배율입니다.
+        if (SpawnPrefab(meteorImpactPrefab, p, k)) return;              // 프리팹도 실제 반경 배율을 적용합니다.
         Burst("MeteorFire", p, new Color(1f, 0.2f, 0.05f, 1f), new Color(1f, 0.8f, 0.2f, 1f), 70, 4f * k, 10f * k, 0.5f * k, 1.2f * k, 0.9f, -0.15f, 0.4f);
         Ring(p, 0.5f, radius * 2f, new Color(1f, 0.35f, 0.05f, 0.8f), 0.5f);
         Ring(p, 0.3f, radius * 3f, new Color(1f, 0.7f, 0.2f, 0.5f), 0.7f); // 바깥으로 한 겹 더 퍼집니다.
@@ -161,6 +165,26 @@ public class BattleVFXManager : MonoBehaviour
         if (SpawnPrefab(bossEnragePrefab, p)) return;
         Burst("Enrage", p, new Color(1f, 0.1f, 0.1f, 1f), new Color(0.7f, 0.05f, 0.4f, 1f), 30, 1.5f, 3.5f, 0.3f, 0.7f, 0.9f, -0.25f, radius);
         Ring(p, radius, radius * 4f, new Color(1f, 0.1f, 0.1f, 0.7f), 0.8f); // 붉은 오라 파동입니다.
+    }
+
+    // [19.1] 보스 에너지탄 발사 불꽃입니다. (프리팹 미연결 시 붉은/자주색 폴백 버스트를 씁니다)
+    private void PlayBossMuzzle(Vector3 p)
+    {
+        if (!enableVfx || !Allowed("boss_muzzle", 0.04f)) return;       // 꺼져 있거나 너무 잦으면 건너뜁니다.
+        if (SpawnPrefab(bossMuzzlePrefab, p)) return;                   // 전용 프리팹이 있으면 그것을 씁니다.
+        Burst("BossMuzzle", p, new Color(1f, 0.15f, 0.45f, 1f), new Color(0.75f, 0.05f, 0.85f, 1f), 16, 3.5f, 7.5f, 0.18f, 0.36f, 0.32f, 0f, 0.25f);
+    }
+
+    // [19.1] 보스 돌진 종료 충격파/폭발입니다. (프리팹 미연결 시 버스트 + 2중 파동 링 폴백을 씁니다)
+    private void PlayBossChargeImpact(Vector3 p, float radius)
+    {
+        if (!enableVfx) return;
+        float r = Mathf.Max(1.5f, radius);                              // 너무 작아 보이지 않게 하한을 둡니다.
+        float k = Mathf.Max(0.6f, r / 2f);                              // 보스 반경에 맞춘 크기 배율입니다.
+        if (SpawnPrefab(bossChargeImpactPrefab, p, k)) return;          // 전용 프리팹이 있으면 배율을 맞춰 씁니다.
+        Burst("BossChargeImpact", p + Vector3.up * 0.4f, new Color(1f, 0.15f, 0.1f, 1f), new Color(1f, 0.45f, 0.15f, 1f), 60, 4.5f * k, 11f * k, 0.45f * k, 1.0f * k, 0.8f, -0.15f, r * 0.4f);
+        Ring(p, r * 0.6f, r * 3.4f, new Color(1f, 0.15f, 0.1f, 0.85f), 0.45f); // 안쪽 붉은 충격파입니다.
+        Ring(p, r * 0.4f, r * 4.5f, new Color(0.9f, 0.1f, 0.45f, 0.55f), 0.65f); // 바깥쪽 자주색 잔향 파동입니다.
     }
 
     private void PlayGemCollect(Vector3 p)
@@ -205,10 +229,11 @@ public class BattleVFXManager : MonoBehaviour
     }
 
     // 프리팹을 만들고 시간이 지나면 지웁니다. 프리팹이 없으면 false 를 돌려줍니다.
-    private bool SpawnPrefab(GameObject prefab, Vector3 pos)
+    private bool SpawnPrefab(GameObject prefab, Vector3 pos, float scale = 1f)
     {
         if (prefab == null) return false;                               // 없으면 폴백을 쓰라고 알립니다.
         GameObject go = Instantiate(prefab, pos, Quaternion.identity);
+        if (scale > 0.01f && Mathf.Abs(scale - 1f) > 0.001f) go.transform.localScale *= scale; // 서버 반경 배율을 적용합니다.
         Destroy(go, GetLifetime(go));                                   // 재생이 끝날 즈음 지웁니다.
         return true;
     }
