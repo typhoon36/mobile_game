@@ -48,35 +48,37 @@ namespace GameProtocol {
             "cmQYAyABKAsyEC5nYW1lLlNlbGVjdENhcmRIAEIJCgdwYXlsb2FkImsKD1By",
             "b2plY3RpbGVTdGF0ZRIVCg1wcm9qZWN0aWxlX2lkGAEgASgDEhAKCG93bmVy",
             "X2lkGAIgASgDEh8KCHBvc2l0aW9uGAMgASgLMg0uZ2FtZS5WZWN0b3IzEg4K",
-            "BnJhZGl1cxgEIAEoAiKaAQoITW9iU3RhdGUSDgoGbW9iX2lkGAEgASgDEgwK",
+            "BnJhZGl1cxgEIAEoAiLuAQoITW9iU3RhdGUSDgoGbW9iX2lkGAEgASgDEgwK",
             "BGtpbmQYAiABKAUSHwoIcG9zaXRpb24YAyABKAsyDS5nYW1lLlZlY3RvcjMS",
             "CgoCaHAYBCABKAISDgoGbWF4X2hwGAUgASgCEg4KBnJhZGl1cxgGIAEoAhIQ",
-            "Cghpc19hbGl2ZRgHIAEoCBIRCglpc19mdXNpbmcYCCABKAgiUwoKTWV0ZW9y",
-            "Wm9uZRIfCghwb3NpdGlvbhgBIAEoCzINLmdhbWUuVmVjdG9yMxIOCgZyYWRp",
-            "dXMYAiABKAISFAoMZXhwbG9kZV90aWNrGAMgASgNIpcCCgxSb29tU25hcHNo",
-            "b3QSIgoHcGxheWVycxgBIAMoCzIRLmdhbWUuUGxheWVyU3RhdGUSEwoLc2Vy",
-            "dmVyX3RpY2sYAiABKA0SKgoLcHJvamVjdGlsZXMYAyADKAsyFS5nYW1lLlBy",
-            "b2plY3RpbGVTdGF0ZRISCgpzYWZlX2JvdW5kGAQgASgCEhIKCm1hdGNoX3Rp",
-            "bWUYBSABKAISDQoFcGhhc2UYBiABKAUSHAoEbW9icxgHIAMoCzIOLmdhbWUu",
-            "TW9iU3RhdGUSIQoHbWV0ZW9ycxgIIAMoCzIQLmdhbWUuTWV0ZW9yWm9uZRIU",
-            "CgxzYWZlX2JvdW5kX3gYCSABKAISFAoMc2FmZV9ib3VuZF96GAogASgCIk8K",
-            "CFNwYXduR2VtEg4KBmdlbV9pZBgBIAEoAxIfCghwb3NpdGlvbhgCIAEoCzIN",
-            "LmdhbWUuVmVjdG9yMxISCgpleHBfYW1vdW50GAMgASgFIjIKCkNvbGxlY3RH",
-            "ZW0SDgoGZ2VtX2lkGAEgASgDEhQKDGNvbGxlY3Rvcl9pZBgCIAEoAyI8Cg5M",
-            "ZXZlbFVwQ2hvaWNlcxIYChB0YXJnZXRfcGxheWVyX2lkGAEgASgDEhAKCGNh",
-            "cmRfaWRzGAIgAygJIlEKCVJhbmtFbnRyeRIMCgRyYW5rGAEgASgFEhEKCXBs",
-            "YXllcl9pZBgCIAEoAxIUCgxzdXJ2aXZlX3RpbWUYAyABKAISDQoFa2lsbHMY",
-            "BCABKAUiQAoITWF0Y2hFbmQSEQoJd2lubmVyX2lkGAEgASgDEiEKCHJhbmtp",
-            "bmdzGAIgAygLMg8uZ2FtZS5SYW5rRW50cnki3wIKDVNlcnZlck1lc3NhZ2US",
-            "JgoIc25hcHNob3QYASABKAsyEi5nYW1lLlJvb21TbmFwc2hvdEgAEiIKBWVu",
-            "dGVyGAIgASgLMhEuZ2FtZS5QbGF5ZXJFbnRlckgAEiIKBWxlYXZlGAMgASgL",
-            "MhEuZ2FtZS5QbGF5ZXJMZWF2ZUgAEi4KCmNvcnJlY3Rpb24YBCABKAsyGC5n",
-            "YW1lLlBvc2l0aW9uQ29ycmVjdGlvbkgAEiMKCXNwYXduX2dlbRgFIAEoCzIO",
-            "LmdhbWUuU3Bhd25HZW1IABInCgtjb2xsZWN0X2dlbRgGIAEoCzIQLmdhbWUu",
-            "Q29sbGVjdEdlbUgAEjAKEGxldmVsX3VwX2Nob2ljZXMYByABKAsyFC5nYW1l",
-            "LkxldmVsVXBDaG9pY2VzSAASIwoJbWF0Y2hfZW5kGAggASgLMg4uZ2FtZS5N",
-            "YXRjaEVuZEgAQgkKB3BheWxvYWRCJ1oWZ2FtZXNlcnZlci9zZXJ2ZXI7bWFp",
-            "bqoCDEdhbWVQcm90b2NvbGIGcHJvdG8z"));
+            "Cghpc19hbGl2ZRgHIAEoCBIRCglpc19mdXNpbmcYCCABKAgSEgoKYm9zc19z",
+            "dGF0ZRgJIAEoBRImCg90YXJnZXRfcG9zaXRpb24YCiABKAsyDS5nYW1lLlZl",
+            "Y3RvcjMSFgoOc3RhdGVfZW5kX3RpY2sYCyABKA0iUwoKTWV0ZW9yWm9uZRIf",
+            "Cghwb3NpdGlvbhgBIAEoCzINLmdhbWUuVmVjdG9yMxIOCgZyYWRpdXMYAiAB",
+            "KAISFAoMZXhwbG9kZV90aWNrGAMgASgNIpcCCgxSb29tU25hcHNob3QSIgoH",
+            "cGxheWVycxgBIAMoCzIRLmdhbWUuUGxheWVyU3RhdGUSEwoLc2VydmVyX3Rp",
+            "Y2sYAiABKA0SKgoLcHJvamVjdGlsZXMYAyADKAsyFS5nYW1lLlByb2plY3Rp",
+            "bGVTdGF0ZRISCgpzYWZlX2JvdW5kGAQgASgCEhIKCm1hdGNoX3RpbWUYBSAB",
+            "KAISDQoFcGhhc2UYBiABKAUSHAoEbW9icxgHIAMoCzIOLmdhbWUuTW9iU3Rh",
+            "dGUSIQoHbWV0ZW9ycxgIIAMoCzIQLmdhbWUuTWV0ZW9yWm9uZRIUCgxzYWZl",
+            "X2JvdW5kX3gYCSABKAISFAoMc2FmZV9ib3VuZF96GAogASgCIk8KCFNwYXdu",
+            "R2VtEg4KBmdlbV9pZBgBIAEoAxIfCghwb3NpdGlvbhgCIAEoCzINLmdhbWUu",
+            "VmVjdG9yMxISCgpleHBfYW1vdW50GAMgASgFIjIKCkNvbGxlY3RHZW0SDgoG",
+            "Z2VtX2lkGAEgASgDEhQKDGNvbGxlY3Rvcl9pZBgCIAEoAyI8Cg5MZXZlbFVw",
+            "Q2hvaWNlcxIYChB0YXJnZXRfcGxheWVyX2lkGAEgASgDEhAKCGNhcmRfaWRz",
+            "GAIgAygJIlEKCVJhbmtFbnRyeRIMCgRyYW5rGAEgASgFEhEKCXBsYXllcl9p",
+            "ZBgCIAEoAxIUCgxzdXJ2aXZlX3RpbWUYAyABKAISDQoFa2lsbHMYBCABKAUi",
+            "QAoITWF0Y2hFbmQSEQoJd2lubmVyX2lkGAEgASgDEiEKCHJhbmtpbmdzGAIg",
+            "AygLMg8uZ2FtZS5SYW5rRW50cnki3wIKDVNlcnZlck1lc3NhZ2USJgoIc25h",
+            "cHNob3QYASABKAsyEi5nYW1lLlJvb21TbmFwc2hvdEgAEiIKBWVudGVyGAIg",
+            "ASgLMhEuZ2FtZS5QbGF5ZXJFbnRlckgAEiIKBWxlYXZlGAMgASgLMhEuZ2Ft",
+            "ZS5QbGF5ZXJMZWF2ZUgAEi4KCmNvcnJlY3Rpb24YBCABKAsyGC5nYW1lLlBv",
+            "c2l0aW9uQ29ycmVjdGlvbkgAEiMKCXNwYXduX2dlbRgFIAEoCzIOLmdhbWUu",
+            "U3Bhd25HZW1IABInCgtjb2xsZWN0X2dlbRgGIAEoCzIQLmdhbWUuQ29sbGVj",
+            "dEdlbUgAEjAKEGxldmVsX3VwX2Nob2ljZXMYByABKAsyFC5nYW1lLkxldmVs",
+            "VXBDaG9pY2VzSAASIwoJbWF0Y2hfZW5kGAggASgLMg4uZ2FtZS5NYXRjaEVu",
+            "ZEgAQgkKB3BheWxvYWRCJ1oWZ2FtZXNlcnZlci9zZXJ2ZXI7bWFpbqoCDEdh",
+            "bWVQcm90b2NvbGIGcHJvdG8z"));
       descriptor = pbr::FileDescriptor.FromGeneratedCode(descriptorData,
           new pbr::FileDescriptor[] { },
           new pbr::GeneratedClrTypeInfo(null, null, new pbr::GeneratedClrTypeInfo[] {
@@ -93,7 +95,7 @@ namespace GameProtocol {
             new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.SelectCard), global::GameProtocol.SelectCard.Parser, new[]{ "CardIndex" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.ClientMessage), global::GameProtocol.ClientMessage.Parser, new[]{ "Input", "Attack", "SelectCard" }, new[]{ "Payload" }, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.ProjectileState), global::GameProtocol.ProjectileState.Parser, new[]{ "ProjectileId", "OwnerId", "Position", "Radius" }, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.MobState), global::GameProtocol.MobState.Parser, new[]{ "MobId", "Kind", "Position", "Hp", "MaxHp", "Radius", "IsAlive", "IsFusing" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.MobState), global::GameProtocol.MobState.Parser, new[]{ "MobId", "Kind", "Position", "Hp", "MaxHp", "Radius", "IsAlive", "IsFusing", "BossState", "TargetPosition", "StateEndTick" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.MeteorZone), global::GameProtocol.MeteorZone.Parser, new[]{ "Position", "Radius", "ExplodeTick" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.RoomSnapshot), global::GameProtocol.RoomSnapshot.Parser, new[]{ "Players", "ServerTick", "Projectiles", "SafeBound", "MatchTime", "Phase", "Mobs", "Meteors", "SafeBoundX", "SafeBoundZ" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.SpawnGem), global::GameProtocol.SpawnGem.Parser, new[]{ "GemId", "Position", "ExpAmount" }, null, null, null, null),
@@ -4098,6 +4100,9 @@ namespace GameProtocol {
       radius_ = other.radius_;
       isAlive_ = other.isAlive_;
       isFusing_ = other.isFusing_;
+      bossState_ = other.bossState_;
+      targetPosition_ = other.targetPosition_ != null ? other.targetPosition_.Clone() : null;
+      stateEndTick_ = other.stateEndTick_;
       _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
     }
 
@@ -4243,6 +4248,58 @@ namespace GameProtocol {
       }
     }
 
+    /// <summary>Field number for the "boss_state" field.</summary>
+    public const int BossStateFieldNumber = 9;
+    private int bossState_;
+    /**
+     * <summary>
+     *  ----- [19.1단계 추가] 보스 행동 상태 (번호 9번부터 이어서 추가했습니다) -----
+     *  보스 행동 상태입니다. 0 = 일반, 1 = 돌진 전조, 2 = 돌진 중 (보스가 아니면 항상 0)
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int BossState {
+      get { return bossState_; }
+      set {
+        bossState_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "target_position" field.</summary>
+    public const int TargetPositionFieldNumber = 10;
+    private global::GameProtocol.Vector3 targetPosition_;
+    /**
+     * <summary>
+     *  돌진 도착 예정 좌표입니다. (boss_state 가 1 또는 2 일 때만 유효, 전조 경고선 표시용)
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::GameProtocol.Vector3 TargetPosition {
+      get { return targetPosition_; }
+      set {
+        targetPosition_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "state_end_tick" field.</summary>
+    public const int StateEndTickFieldNumber = 11;
+    private uint stateEndTick_;
+    /**
+     * <summary>
+     *  현재 상태가 끝나는 서버 틱입니다. RoomSnapshot.server_tick 과 같은 기준입니다. (boss_state 가 0 이면 0)
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint StateEndTick {
+      get { return stateEndTick_; }
+      set {
+        stateEndTick_ = value;
+      }
+    }
+
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public override bool Equals(object other) {
@@ -4266,6 +4323,9 @@ namespace GameProtocol {
       if (!pbc::ProtobufEqualityComparers.BitwiseSingleEqualityComparer.Equals(Radius, other.Radius)) return false;
       if (IsAlive != other.IsAlive) return false;
       if (IsFusing != other.IsFusing) return false;
+      if (BossState != other.BossState) return false;
+      if (!object.Equals(TargetPosition, other.TargetPosition)) return false;
+      if (StateEndTick != other.StateEndTick) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
 
@@ -4281,6 +4341,9 @@ namespace GameProtocol {
       if (Radius != 0F) hash ^= pbc::ProtobufEqualityComparers.BitwiseSingleEqualityComparer.GetHashCode(Radius);
       if (IsAlive != false) hash ^= IsAlive.GetHashCode();
       if (IsFusing != false) hash ^= IsFusing.GetHashCode();
+      if (BossState != 0) hash ^= BossState.GetHashCode();
+      if (targetPosition_ != null) hash ^= TargetPosition.GetHashCode();
+      if (StateEndTick != 0) hash ^= StateEndTick.GetHashCode();
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
       }
@@ -4331,6 +4394,18 @@ namespace GameProtocol {
         output.WriteRawTag(64);
         output.WriteBool(IsFusing);
       }
+      if (BossState != 0) {
+        output.WriteRawTag(72);
+        output.WriteInt32(BossState);
+      }
+      if (targetPosition_ != null) {
+        output.WriteRawTag(82);
+        output.WriteMessage(TargetPosition);
+      }
+      if (StateEndTick != 0) {
+        output.WriteRawTag(88);
+        output.WriteUInt32(StateEndTick);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
       }
@@ -4373,6 +4448,18 @@ namespace GameProtocol {
         output.WriteRawTag(64);
         output.WriteBool(IsFusing);
       }
+      if (BossState != 0) {
+        output.WriteRawTag(72);
+        output.WriteInt32(BossState);
+      }
+      if (targetPosition_ != null) {
+        output.WriteRawTag(82);
+        output.WriteMessage(TargetPosition);
+      }
+      if (StateEndTick != 0) {
+        output.WriteRawTag(88);
+        output.WriteUInt32(StateEndTick);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
       }
@@ -4406,6 +4493,15 @@ namespace GameProtocol {
       }
       if (IsFusing != false) {
         size += 1 + 1;
+      }
+      if (BossState != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeInt32Size(BossState);
+      }
+      if (targetPosition_ != null) {
+        size += 1 + pb::CodedOutputStream.ComputeMessageSize(TargetPosition);
+      }
+      if (StateEndTick != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(StateEndTick);
       }
       if (_unknownFields != null) {
         size += _unknownFields.CalculateSize();
@@ -4445,6 +4541,18 @@ namespace GameProtocol {
       }
       if (other.IsFusing != false) {
         IsFusing = other.IsFusing;
+      }
+      if (other.BossState != 0) {
+        BossState = other.BossState;
+      }
+      if (other.targetPosition_ != null) {
+        if (targetPosition_ == null) {
+          TargetPosition = new global::GameProtocol.Vector3();
+        }
+        TargetPosition.MergeFrom(other.TargetPosition);
+      }
+      if (other.StateEndTick != 0) {
+        StateEndTick = other.StateEndTick;
       }
       _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
     }
@@ -4500,6 +4608,21 @@ namespace GameProtocol {
             IsFusing = input.ReadBool();
             break;
           }
+          case 72: {
+            BossState = input.ReadInt32();
+            break;
+          }
+          case 82: {
+            if (targetPosition_ == null) {
+              TargetPosition = new global::GameProtocol.Vector3();
+            }
+            input.ReadMessage(TargetPosition);
+            break;
+          }
+          case 88: {
+            StateEndTick = input.ReadUInt32();
+            break;
+          }
         }
       }
     #endif
@@ -4552,6 +4675,21 @@ namespace GameProtocol {
           }
           case 64: {
             IsFusing = input.ReadBool();
+            break;
+          }
+          case 72: {
+            BossState = input.ReadInt32();
+            break;
+          }
+          case 82: {
+            if (targetPosition_ == null) {
+              TargetPosition = new global::GameProtocol.Vector3();
+            }
+            input.ReadMessage(TargetPosition);
+            break;
+          }
+          case 88: {
+            StateEndTick = input.ReadUInt32();
             break;
           }
         }

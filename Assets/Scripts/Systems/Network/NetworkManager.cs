@@ -95,6 +95,7 @@ public class NetworkManager : MonoBehaviour
     [FormerlySerializedAs("projectilePrefab")]
     [SerializeField] private GameObject playerProjectilePrefab; // 내 투사체 프리팹입니다.
     [SerializeField] private GameObject enemyProjectilePrefab;  // 다른 플레이어의 투사체 프리팹입니다. (비우면 내 투사체 프리팹을 씁니다)
+    [SerializeField] private GameObject bossProjectilePrefab;   // 보스 전용 투사체 프리팹입니다. (비우면 붉은/자주색 대형 에너지탄 폴백)
     [FormerlySerializedAs("gemPrefab")]
     [SerializeField] private GameObject expGemPrefab;           // 경험치 보석 프리팹입니다.
     [SerializeField] private bool scalePrefabToServerRadius = false; // 켜면 프리팹도 서버 반경에 맞춰 크기를 바꿉니다.
@@ -102,6 +103,7 @@ public class NetworkManager : MonoBehaviour
     [Header("움직임 보간 / 회전")]
     [SerializeField] private float otherPlayerLerpSpeed = 15f; // 상대 캐릭터가 목표 위치를 따라가는 속도입니다.
     [SerializeField] private float mobLerpSpeed = 15f;         // 몬스터가 목표 위치를 따라가는 속도입니다.
+    [SerializeField] private float bossChargeLerpSpeed = 35f;  // 보스가 돌진 중(BossState == 2)일 때 목표 위치를 따라가는 빠른 보간 속도입니다.
     [SerializeField] private float projectileLerpSpeed = 30f;  // 투사체가 목표 위치를 따라가는 속도입니다.
     [SerializeField] private float rotateLerpSpeed = 12f;      // 캐릭터/몬스터/투사체가 방향을 돌리는 부드러움입니다.
     [SerializeField] private float modelYawOffset = 0f;        // 모델의 앞쪽이 +Z 가 아닐 때 보정하는 각도(도)입니다.
@@ -230,6 +232,36 @@ public class NetworkManager : MonoBehaviour
         public Vector3 endPos;  // 이 입력 1틱을 적용한 직후의 예측 위치입니다.
     }
 
+    // ===== [19.1] 보스 돌진 전조 경고선(바닥 띠) 화면 정보 =====
+    private sealed class ChargeWarningView
+    {
+        public GameObject root;          // 경고 띠 전체를 묶는 부모 오브젝트입니다.
+        public Transform bgTransform;    // 반투명 붉은 배경 띠입니다.
+        public Transform fillTransform;  // 남은 시간에 맞춰 차오르는 진행도 게이지 띠입니다.
+        public LineRenderer borderLine;  // 경고 구역을 뚜렷하게 감싸는 테두리 선입니다.
+        public Material bgMat;           // 배경 띠 전용 머티리얼입니다. (종료 시 직접 해제)
+        public Material fillMat;         // 진행도 띠 전용 머티리얼입니다.
+        public Material borderMat;       // 테두리 선 전용 머티리얼입니다.
+
+        public void Dispose()
+        {
+            if (root != null) Destroy(root);           // 오브젝트를 파괴합니다.
+            if (bgMat != null) Destroy(bgMat);         // 머티리얼 누수를 막기 위해 함께 해제합니다.
+            if (fillMat != null) Destroy(fillMat);
+            if (borderMat != null) Destroy(borderMat);
+            root = null; bgTransform = null; fillTransform = null; borderLine = null;
+            bgMat = null; fillMat = null; borderMat = null;
+        }
+    }
+
+    // ===== [19.1] 유성 장판 폭발 추적용 정보 =====
+    private struct MeteorTrack
+    {
+        public Vector3 pos;      // 유성 폭발 중심 좌표입니다.
+        public float radius;     // 서버가 알려 준 실제 폭발 반지름(m)입니다. (보스 2.5m, C10 3.0m)
+        public uint explodeTick; // 폭발 예정 서버 틱입니다.
+    }
+
     // ===== 몬스터 화면 정보 한 칸의 양식 =====
     private sealed class MobView
     {
@@ -239,10 +271,16 @@ public class NetworkManager : MonoBehaviour
         public Vector3 target;      // 서버가 알려 준 최신 위치입니다.
         public bool fusing;         // 자폭 경고/광폭화 중인지 나타냅니다.
         public int kind;            // 종류입니다. (1=캡슐, 2=드론, 3=보스)
+        public float radius;        // [19.1] 서버가 알려 준 몸 반지름(m)입니다. (돌진 경고선 폭 등에 씁니다)
         public bool scaleToServer;  // 서버 반경에 맞춰 크기를 바꿀지 나타냅니다.
         public bool blinkApplied;   // 깜빡임 색을 입힌 상태인지 나타냅니다.
         public bool dead;           // [18.5] 지금 사망 상태로 표시 중인지 나타냅니다.
         public float deadDestroyTime; // [18.5] 스냅샷에서 사라진 뒤 실제 파괴할 시각입니다.
+        public int bossState;       // [19.1] 보스 행동 상태입니다. (0=일반, 1=돌진 전조, 2=돌진 중)
+        public Vector3 chargeTargetPos;  // [19.1] 보스 돌진 도착 예정 좌표입니다.
+        public uint stateEndTick;        // [19.1] 보스 현재 상태 종료 서버 틱입니다.
+        public float chargeTotalTicks;   // [19.1] 돌진 전조 시작 시 계산한 총 전조 틱 수입니다.
+        public ChargeWarningView chargeWarning; // [19.1] 보스 돌진 전조 바닥 경고 띠입니다.
         public PlayerVisualController visual; // [18.5] 이 몬스터의 비주얼 컨트롤러입니다.
         public WorldHealthBar bar;  // 이 몬스터 머리 위의 체력바입니다.
     }
@@ -314,7 +352,7 @@ public class NetworkManager : MonoBehaviour
     private bool prevMyDead = false;                                                   // [19] 이전 사망 상태입니다.
     private readonly Dictionary<long, float> otherHp = new Dictionary<long, float>();  // 상대 플레이어별 이전 체력입니다.
     private readonly Dictionary<long, float> mobHp = new Dictionary<long, float>();    // 몬스터별 이전 체력입니다.
-    private readonly Dictionary<int, Vector3> activeMeteors = new Dictionary<int, Vector3>(); // [19] 유성 폭발 위치 추적용입니다
+    private readonly List<MeteorTrack> activeMeteors = new List<MeteorTrack>(); // [19.1] 유성 폭발 위치/반경/틱 추적 목록입니다.
 
     private uint lastServerTick = 0;              // 마지막으로 받은 스냅샷의 서버 틱입니다.
     private float lastSnapshotTime = 0f;          // 그 스냅샷을 받은 유니티 시각(초)입니다.
@@ -349,9 +387,10 @@ public class NetworkManager : MonoBehaviour
     private readonly GameObject[] zoneWalls = new GameObject[4];    // 안전 구역 경계 벽 4개입니다.
     private readonly GameObject[] outsideTints = new GameObject[4]; // 안전 구역 바깥 덮개 4개입니다.
 
-    private const float meteorDelayTicks = 30f;   // 유성 장판이 예고되는 총 틱 수입니다.
-    private const float orbStep = 0.15f;          // C09 구체 회전 각도입니다.
-    private const float orbOrbit = 2.0f;          // C09 구체 공전 반경입니다.
+    private const float meteorDelayTicks = 30f;        // 유성 장판이 예고되는 총 틱 수입니다.
+    private const float orbStep = 0.15f;               // C09 구체 회전 각도입니다.
+    private const float orbOrbit = 2.0f;               // C09 구체 공전 반경입니다.
+    private const long BossOwnerIdThreshold = 1L << 40; // [19.1] 보스 투사체 소유자 ID 판별 기준값입니다.
 
     // ===== Awake =====
     private void Awake()
@@ -475,7 +514,7 @@ public class NetworkManager : MonoBehaviour
         otherPlayers.Clear(); otherVisuals.Clear(); otherDead.Clear(); targetPositions.Clear(); // [18.5] 관련 보관함도 비웁니다.
         foreach (KeyValuePair<long, WorldHealthBar> pair in otherBars) DestroyBar(pair.Value); // 상대 체력바를 지웁니다.
         otherBars.Clear();
-        foreach (KeyValuePair<long, MobView> pair in mobViews) { if (pair.Value.go != null) Destroy(pair.Value.go); DestroyBar(pair.Value.bar); } // 몬스터를 지웁니다.
+        foreach (KeyValuePair<long, MobView> pair in mobViews) { if (pair.Value.chargeWarning != null) pair.Value.chargeWarning.Dispose(); if (pair.Value.go != null) Destroy(pair.Value.go); DestroyBar(pair.Value.bar); } // 몬스터와 돌진 경고선을 지웁니다.
         mobViews.Clear();
         foreach (KeyValuePair<long, ProjView> pair in projViews) { if (pair.Value.go != null) Destroy(pair.Value.go); } // 투사체를 지웁니다.
         projViews.Clear();
@@ -483,7 +522,7 @@ public class NetworkManager : MonoBehaviour
         foreach (KeyValuePair<long, List<GameObject>> pair in orbViews) { foreach (GameObject orb in pair.Value) { if (orb != null) Destroy(orb); } } // 수호 구체를 지웁니다.
         orbViews.Clear(); orbLevels.Clear();
         foreach (GameObject z in meteorViews) { if (z != null) Destroy(z); } // 유성 장판을 지웁니다.
-        meteorViews.Clear();
+        meteorViews.Clear(); activeMeteors.Clear(); // [19.1] 유성 추적 목록도 비웁니다.
         otherHp.Clear(); mobHp.Clear(); hasPrevMy = false; // 체력 기록을 비웁니다.
         DestroyBar(myBar); myBar = null;                   // 내 체력바를 삭제합니다.
         if (aimLine != null) Destroy(aimLine.gameObject);  // 조준선을 삭제합니다.
@@ -538,6 +577,7 @@ public class NetworkManager : MonoBehaviour
             SyncMyTransform(dt);     // 내 캐릭터의 화면 위치를 갱신합니다. (회전은 컨트롤러가 합니다)
             SmoothMoveOthers(dt);    // 상대, 몬스터, 투사체를 부드럽게 움직입니다.
             UpdateMobBlink();        // 자폭 경고/광폭화 중인 몬스터를 붉게 깜빡이게 합니다.
+            UpdateBossChargeWarnings(); // [19.1] 보스 돌진 전조 경고 바닥 띠를 매 프레임 부드럽게 갱신합니다.
             UpdateOrbs();            // C09 수호 구체를 공전시킵니다.
             UpdateSafeBoundLine(dt); // 안전 구역 선과 경계 벽을 줄입니다.
             UpdateMyBar();           // 내 체력바를 갱신합니다.
@@ -984,11 +1024,12 @@ public class NetworkManager : MonoBehaviour
             if (targetPositions.TryGetValue(pair.Key, out target))
                 pair.Value.transform.position = Vector3.Lerp(pair.Value.transform.position, target, tPlayer); // 목표로 조금 이동합니다.
         }
-        float tMob = 1f - Mathf.Exp(-mobLerpSpeed * dt);
         foreach (KeyValuePair<long, MobView> pair in mobViews)
         {
             MobView v = pair.Value;
             if (v.go == null || !v.go.activeSelf || v.dead) continue;
+            float speed = (v.kind == 3 && v.bossState == 2) ? bossChargeLerpSpeed : mobLerpSpeed; // [19.1] 보스 돌진 중에는 빠르게 보간합니다.
+            float tMob = 1f - Mathf.Exp(-speed * dt);
             v.go.transform.position = Vector3.Lerp(v.go.transform.position, v.target, tMob);
         }
         float tProj = 1f - Mathf.Exp(-projectileLerpSpeed * dt);
@@ -1511,15 +1552,54 @@ public class NetworkManager : MonoBehaviour
         foreach (long id in orbLevels.Keys) { if (!allIds.Contains(id)) orbRemove.Add(id); }
         foreach (long id in orbRemove) orbLevels.Remove(id);
 
+        SyncMobs(snapshot.Mobs, snapshot.ServerTick); // [19.1] 보스 투사체 판별/시선 연동을 위해 몬스터를 먼저 동기화합니다.
         SyncProjectiles(snapshot.Projectiles);
-        SyncMobs(snapshot.Mobs);
         SyncMeteors(snapshot.Meteors, snapshot.ServerTick);
     }
 
-    // ===== 투사체 ([18.5] 상대 투사체가 처음 나타나면 그 상대가 그 방향을 보고 공격 모션을 합니다) =====
+    // ===== [19.1] 보스 투사체 소유자 판별 도우미 =====
+    private bool IsBossProjectileOwner(long ownerId, out MobView bossView)
+    {
+        MobView mv;
+        if (mobViews.TryGetValue(ownerId, out mv) && mv != null && mv.kind == 3)
+        {
+            bossView = mv; // 스폰된 보스 MobId 와 직접 일치합니다.
+            return true;
+        }
+        if (ownerId >= BossOwnerIdThreshold)
+        {
+            bossView = null;
+            foreach (MobView candidate in mobViews.Values)
+            {
+                if (candidate != null && candidate.kind == 3 && !candidate.dead && candidate.go != null)
+                {
+                    bossView = candidate; // 보스 ID 대역일 때 살아 있는 보스 비주얼을 연결합니다.
+                    break;
+                }
+            }
+            return true;
+        }
+        bossView = null;
+        return false;
+    }
+
+    // ===== [19.1] 보스 전용 투사체 프리팹 미연결 시 쓰는 붉은/자주색 2중 에너지탄 폴백 =====
+    private GameObject CreateBossProjectileFallback(Vector3 pos)
+    {
+        GameObject root = CreatePrimitiveVisual(PrimitiveType.Sphere, new Color(1f, 0.15f, 0.45f, 1f), Vector3.one); // 중심 코어 구체입니다.
+        root.transform.position = pos;
+        GameObject aura = CreatePrimitiveVisual(PrimitiveType.Sphere, new Color(0.85f, 0.05f, 0.6f, 0.42f), Vector3.one * 1.45f); // 반투명 외곽 오라입니다.
+        aura.name = "Aura";
+        aura.transform.SetParent(root.transform, false);
+        aura.transform.localPosition = Vector3.zero;
+        return root;
+    }
+
+    // ===== 투사체 ([18.5]/[19.1] 상대·보스 투사체가 처음 나타나면 방향 회전과 공격 모션을 연동합니다) =====
     private void SyncProjectiles(IList<ProjectileState> list)
     {
         HashSet<long> seen = new HashSet<long>();
+        bool bossAimedThisTick = false; // 한 틱에 여러 발을 퍼부을 때 보스 회전이 흔들리지 않도록 1회만 회전시킵니다.
         foreach (ProjectileState ps in list)
         {
             if (ps.Position == null) continue;
@@ -1528,32 +1608,70 @@ public class NetworkManager : MonoBehaviour
             ProjView v;
             if (!projViews.TryGetValue(ps.ProjectileId, out v) || v.go == null) // 화면에 없다면
             {
-                bool mine = ps.OwnerId == MyPlayerId;
-                GameObject prefab = mine ? playerProjectilePrefab : (enemyProjectilePrefab != null ? enemyProjectilePrefab : playerProjectilePrefab);
+                MobView bossView;
+                bool isBossProj = IsBossProjectileOwner(ps.OwnerId, out bossView); // [19.1] 보스 투사체 여부를 확인합니다.
+                bool mine = !isBossProj && ps.OwnerId == MyPlayerId;
                 GameObject go; bool scaleToServer;
-                if (prefab != null) { go = Instantiate(prefab, pos, Quaternion.identity); scaleToServer = scalePrefabToServerRadius; }
+
+                if (isBossProj)
+                {
+                    if (bossProjectilePrefab != null)
+                    {
+                        go = Instantiate(bossProjectilePrefab, pos, Quaternion.identity);
+                        scaleToServer = scalePrefabToServerRadius;
+                    }
+                    else
+                    {
+                        go = CreateBossProjectileFallback(pos); // 프리팹이 비어 있어도 붉은/자주색 대형 에너지탄으로 즉시 표시됩니다.
+                        scaleToServer = true;
+                    }
+                    go.name = "BossProjectile_" + ps.ProjectileId;
+                    BattleVFXManager.BossMuzzle(pos);             // 보스 전용 발사 불꽃입니다.
+                    AudioManager.SfxAt(SfxType.BossShoot, pos);   // 보스 전용 발사 효과음입니다.
+
+                    if (bossView != null && bossView.go != null && !bossView.dead && bossView.visual != null)
+                    {
+                        if (!bossAimedThisTick && bossView.bossState == 0) // 돌진 전조/돌진 중에는 돌진 방향 시선을 유지합니다.
+                        {
+                            Vector3 shotDir = pos - bossView.go.transform.position;
+                            shotDir.y = 0f;
+                            if (shotDir.sqrMagnitude > 0.0001f)
+                            {
+                                bossView.visual.SetLookDirection(shotDir); // 발사 방향을 부드럽게 바라봅니다.
+                                bossAimedThisTick = true;
+                            }
+                        }
+                        bossView.visual.TriggerAttack(); // 보스 공격 모션을 재생합니다. (쿨타임은 컨트롤러가 제어합니다)
+                    }
+                }
                 else
                 {
-                    Color c = mine ? new Color(1f, 0.9f, 0.2f, 1f) : new Color(1f, 0.2f, 0.8f, 1f);
-                    go = CreatePrimitiveVisual(PrimitiveType.Sphere, c, Vector3.one);
-                    go.transform.position = pos;
-                    scaleToServer = true;
+                    GameObject prefab = mine ? playerProjectilePrefab : (enemyProjectilePrefab != null ? enemyProjectilePrefab : playerProjectilePrefab);
+                    if (prefab != null) { go = Instantiate(prefab, pos, Quaternion.identity); scaleToServer = scalePrefabToServerRadius; }
+                    else
+                    {
+                        Color c = mine ? new Color(1f, 0.9f, 0.2f, 1f) : new Color(1f, 0.2f, 0.8f, 1f);
+                        go = CreatePrimitiveVisual(PrimitiveType.Sphere, c, Vector3.one);
+                        go.transform.position = pos;
+                        scaleToServer = true;
+                    }
+                    go.name = "Projectile_" + ps.ProjectileId;
+                    BattleVFXManager.Muzzle(pos); // 투사체 발사 불꽃
+                    AudioManager.SfxAt(SfxType.Shoot, pos); // 발사 효과음
+
+                    PlayerVisualController shooter; // 쏜 상대의 비주얼입니다.
+                    if (!mine && otherVisuals.TryGetValue(ps.OwnerId, out shooter) && shooter != null)
+                    {
+                        shooter.SetLookDirection(pos - shooter.transform.position); // 투사체가 나간 방향을 바라봅니다.
+                        shooter.TriggerAttack();                                    // 공격 모션을 재생합니다.
+                    }
                 }
-                go.name = "Projectile_" + ps.ProjectileId;
+
                 v = new ProjView { go = go, target = pos, scaleToServer = scaleToServer };
                 projViews[ps.ProjectileId] = v;
-                BattleVFXManager.Muzzle(pos); // 투사체 발사 불꽃
-                AudioManager.SfxAt(SfxType.Shoot, pos); // 발사 효과음
-
-                PlayerVisualController shooter; // 쏜 상대의 비주얼입니다.
-                if (!mine && otherVisuals.TryGetValue(ps.OwnerId, out shooter) && shooter != null)
-                {
-                    shooter.SetLookDirection(pos - shooter.transform.position); // 투사체가 나간 방향을 바라봅니다.
-                    shooter.TriggerAttack();                                    // 공격 모션을 재생합니다.
-                }
             }
             v.target = pos;
-            if (v.scaleToServer) v.go.transform.localScale = Vector3.one * (ps.Radius * 2f);
+            if (v.scaleToServer) v.go.transform.localScale = Vector3.one * (Mathf.Max(ps.Radius, 0.1f) * 2f); // 서버 반경 지름으로 크기를 맞춥니다.
         }
         List<long> gone = new List<long>();
         foreach (long id in projViews.Keys) { if (!seen.Contains(id)) gone.Add(id); }
@@ -1568,8 +1686,8 @@ public class NetworkManager : MonoBehaviour
         }
     }
 
-    // ===== 몬스터 ([18.5] 죽음/부활을 컨트롤러에 전달합니다) =====
-    private void SyncMobs(IList<MobState> list)
+    // ===== 몬스터 ([18.5]/[19.1] 죽음/부활 및 보스 돌진 상태 전환 연출) =====
+    private void SyncMobs(IList<MobState> list, uint serverTick)
     {
         HashSet<long> seen = new HashSet<long>(); // 이번 스냅샷에 살아 있는 몬스터 번호들입니다.
         foreach (MobState ms in list)
@@ -1592,6 +1710,7 @@ public class NetworkManager : MonoBehaviour
                 v.bar.SetName(MobName(ms.Kind));                                                // 몬스터 이름을 적습니다.
                 mobViews[ms.MobId] = v;                                                         // 관리 목록에 등록합니다.
             }
+            v.radius = ms.Radius; // [19.1] 돌진 경고선 폭 계산에 쓸 최신 서버 반지름입니다.
 
             float prevHp;
             if (mobHp.TryGetValue(ms.MobId, out prevHp) && prevHp > 0f) // 이전 체력이 기록되어 있다면
@@ -1612,7 +1731,51 @@ public class NetworkManager : MonoBehaviour
                 if (v.visual != null) v.visual.TriggerAttack(); // 광폭화/자폭 경고가 막 시작되었다면 공격 모션을 1회 재생합니다.
                 if (ms.Kind == 3) BattleVFXManager.Enrage(pos, ms.Radius); // [19] 보스 광폭화 붉은 오라 파동
             }
-            if (ms.Kind == 3 && ms.IsAlive && v.visual != null) // [18.5] 살아 있는 아레나 워든 보스의 근접 강타(사거리 2.2m) 모션 연동입니다.
+
+            if (ms.Kind == 3) // [19.1] 아레나 워든 보스 돌진 상태 기계(0=일반, 1=돌진 전조, 2=돌진 중) 동기화입니다.
+            {
+                int prevBossState = v.bossState;
+                v.bossState = ms.IsAlive ? ms.BossState : 0;
+                v.stateEndTick = ms.StateEndTick;
+
+                if (ms.IsAlive)
+                {
+                    if (ms.BossState == 1) // 돌진 전조 중: 도착 지점을 바라보고 경고음을 1회 재생합니다.
+                    {
+                        if (ms.TargetPosition != null)
+                        {
+                            v.chargeTargetPos = new Vector3(ms.TargetPosition.X, 0f, ms.TargetPosition.Z);
+                            Vector3 chargeDir = v.chargeTargetPos - pos; chargeDir.y = 0f;
+                            if (v.visual != null && chargeDir.sqrMagnitude > 0.0001f) v.visual.SetLookDirection(chargeDir);
+                        }
+                        if (prevBossState != 1)
+                        {
+                            long remain = (long)ms.StateEndTick - (long)serverTick;
+                            v.chargeTotalTicks = remain > 0 ? (float)remain : 20f; // 전조 진행도 기준 틱 수를 기록합니다.
+                            AudioManager.SfxAt(SfxType.BossChargeWarn, pos);       // 돌진 전조 경고음을 1회 재생합니다.
+                        }
+                    }
+                    else if (ms.BossState == 2) // 돌진 중: 도착 방향을 계속 유지하고 시작 시 공격 모션을 재생합니다.
+                    {
+                        if (ms.TargetPosition != null)
+                        {
+                            v.chargeTargetPos = new Vector3(ms.TargetPosition.X, 0f, ms.TargetPosition.Z);
+                            Vector3 chargeDir = v.chargeTargetPos - pos; chargeDir.y = 0f;
+                            if (v.visual != null && chargeDir.sqrMagnitude > 0.0001f) v.visual.SetLookDirection(chargeDir);
+                        }
+                        if (prevBossState != 2 && v.visual != null) v.visual.TriggerAttack();
+                    }
+                    else if (prevBossState == 2 && ms.BossState == 0) // 돌진 종료(2 -> 0): 충격파/셰이크/사운드를 연출합니다.
+                    {
+                        BattleVFXManager.BossChargeImpact(pos, ms.Radius);
+                        BattleVFXManager.ShakeNear(pos);
+                        AudioManager.SfxAt(SfxType.BossChargeImpact, pos);
+                        if (v.visual != null) v.visual.TriggerAttack();
+                    }
+                }
+            }
+
+            if (ms.Kind == 3 && ms.IsAlive && ms.BossState == 0 && v.visual != null) // [18.5]/[19.1] 일반 상태에서만 근접 강타(사거리 2.2m) 시선을 돌립니다. (돌진 전조/돌진 시선 잠금)
             {
                 Vector3 nearestDir = Vector3.zero; // 가장 가까운 플레이어를 향하는 방향입니다.
                 float bestSq = 3.2f * 3.2f;        // 서버 사거리(2.2m)에 보간 오차 여유분을 더한 감지 반경의 제곱입니다.
@@ -1649,6 +1812,7 @@ public class NetworkManager : MonoBehaviour
             {
                 v.dead = true;                                          // 사망 표시를 켭니다.
                 v.deadDestroyTime = Time.time + 1.5f;                   // 1.5초 동안 사망 모션을 보여 준 뒤 파괴하도록 예약합니다.
+                if (v.chargeWarning != null && v.chargeWarning.root != null) v.chargeWarning.root.SetActive(false); // 돌진 경고선도 즉시 숨깁니다.
                 if (v.visual != null) v.visual.SetDead(true);           // 비주얼 컨트롤러에 사망 애니메이션 재생을 알립니다.
                 if (ms.Kind == 1 || ms.Kind == 2)
                 {
@@ -1668,14 +1832,117 @@ public class NetworkManager : MonoBehaviour
                 v.dead = true;                                    // 사망 상태로 표시합니다.
                 v.deadDestroyTime = Time.time + 1.5f;             // [18.5] 사망 애니메이션을 1.5초 동안 보여준 뒤 파괴합니다.
                 if (v.bar != null) v.bar.SetInfo(0, 0f, 1f, false); // 체력바는 즉시 숨깁니다.
+                if (v.chargeWarning != null && v.chargeWarning.root != null) v.chargeWarning.root.SetActive(false); // 경고선도 즉시 숨깁니다.
                 if (v.visual != null) v.visual.SetDead(true);     // 사망 애니메이션을 시작합니다.
             }
             if (Time.time >= v.deadDestroyTime) // 사망 연출 유예 시간(1.5초)이 지났다면
             {
+                if (v.chargeWarning != null) { v.chargeWarning.Dispose(); v.chargeWarning = null; } // 돌진 경고선과 머티리얼을 정리합니다.
                 if (v.go != null) Destroy(v.go); // 게임오브젝트를 파괴합니다.
                 DestroyBar(v.bar);               // 체력바도 함께 지웁니다.
                 mobViews.Remove(id); mobHp.Remove(id); // 관리 목록과 체력 기록에서 제거합니다.
             }
+        }
+    }
+
+    // ===== [19.1] 보스 돌진 전조 경고 바닥 띠 생성 및 매 프레임 갱신 =====
+    private ChargeWarningView CreateChargeWarning()
+    {
+        ChargeWarningView w = new ChargeWarningView();
+        w.root = new GameObject("BossChargeWarning");
+
+        GameObject bgObj = GameObject.CreatePrimitive(PrimitiveType.Quad); // 바닥에 깔리는 반투명 붉은 경로 띠입니다.
+        bgObj.name = "WarningBg";
+        Collider bgCol = bgObj.GetComponent<Collider>(); if (bgCol != null) Destroy(bgCol);
+        bgObj.transform.SetParent(w.root.transform, false);
+        bgObj.transform.localRotation = Quaternion.Euler(90f, 0f, 0f); // Quad 를 XZ 바닥으로 눕힙니다.
+        w.bgMat = MakeMaterial(new Color(1f, 0.1f, 0.1f, 0.2f));
+        bgObj.GetComponent<Renderer>().material = w.bgMat;
+        w.bgTransform = bgObj.transform;
+
+        GameObject fillObj = GameObject.CreatePrimitive(PrimitiveType.Quad); // 남은 시간에 맞춰 앞으로 차오르는 게이지 띠입니다.
+        fillObj.name = "WarningFill";
+        Collider fillCol = fillObj.GetComponent<Collider>(); if (fillCol != null) Destroy(fillCol);
+        fillObj.transform.SetParent(w.root.transform, false);
+        fillObj.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+        w.fillMat = MakeMaterial(new Color(1f, 0.2f, 0.05f, 0.55f));
+        fillObj.GetComponent<Renderer>().material = w.fillMat;
+        w.fillTransform = fillObj.transform;
+
+        GameObject borderObj = new GameObject("WarningBorder"); // 경로 경계를 선명하게 표시하는 테두리 선입니다.
+        borderObj.transform.SetParent(w.root.transform, false);
+        LineRenderer lr = borderObj.AddComponent<LineRenderer>();
+        lr.useWorldSpace = false; lr.loop = true; lr.positionCount = 4; lr.widthMultiplier = 0.14f;
+        lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        lr.receiveShadows = false;
+        w.borderMat = MakeMaterial(new Color(1f, 0.15f, 0.15f, 0.85f));
+        lr.material = w.borderMat;
+        w.borderLine = lr;
+
+        w.root.SetActive(false);
+        return w;
+    }
+
+    private void UpdateBossChargeWarnings()
+    {
+        float sinceSnap = Mathf.Min(Time.time - lastSnapshotTime, fixedTickInterval * 2f);
+        float currentTickF = lastServerTick + sinceSnap / fixedTickInterval; // 스냅샷 사이를 부드럽게 이은 현재 틱입니다.
+
+        foreach (MobView v in mobViews.Values)
+        {
+            bool show = v.kind == 3 && !v.dead && v.bossState == 1 && v.go != null;
+            if (!show)
+            {
+                if (v.chargeWarning != null && v.chargeWarning.root != null && v.chargeWarning.root.activeSelf)
+                    v.chargeWarning.root.SetActive(false); // 돌진 전조가 아니면 경고선을 숨깁니다.
+                continue;
+            }
+
+            Vector3 start = new Vector3(v.go.transform.position.x, 0f, v.go.transform.position.z);
+            Vector3 end = new Vector3(v.chargeTargetPos.x, 0f, v.chargeTargetPos.z);
+            Vector3 delta = end - start;
+            float dist = delta.magnitude;
+            if (dist < 0.05f) // 거리가 거의 없으면 표시하지 않습니다.
+            {
+                if (v.chargeWarning != null && v.chargeWarning.root != null && v.chargeWarning.root.activeSelf)
+                    v.chargeWarning.root.SetActive(false);
+                continue;
+            }
+
+            if (v.chargeWarning == null) v.chargeWarning = CreateChargeWarning();
+            ChargeWarningView w = v.chargeWarning;
+            if (!w.root.activeSelf) w.root.SetActive(true);
+
+            w.root.transform.position = new Vector3(start.x, 0.07f, start.z); // 바닥보다 살짝 위에 띄워 Z-fighting 을 막습니다.
+            w.root.transform.rotation = Quaternion.LookRotation(delta / dist, Vector3.up);
+
+            float remain = Mathf.Max(0f, (float)v.stateEndTick - currentTickF);
+            float progress = Mathf.Clamp01(1f - remain / Mathf.Max(1f, v.chargeTotalTicks)); // 0(시작) ~ 1(돌진 직전)입니다.
+            float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * Mathf.Lerp(10f, 24f, progress)); // 돌진이 다가올수록 펄스가 빨라집니다.
+
+            float width = Mathf.Max(v.radius * 2f, 2f); // 보스 실제 지름 너비의 경고 띠입니다.
+            float halfW = width * 0.5f;
+
+            w.bgTransform.localPosition = new Vector3(0f, 0f, dist * 0.5f);
+            w.bgTransform.localScale = new Vector3(width, dist, 1f);
+
+            float fillLen = Mathf.Max(0.05f, dist * progress); // 보스 발밑에서 목표 지점까지 차오르는 길이입니다.
+            w.fillTransform.localPosition = new Vector3(0f, 0.005f, fillLen * 0.5f);
+            w.fillTransform.localScale = new Vector3(width * 0.92f, fillLen, 1f);
+
+            w.borderLine.SetPosition(0, new Vector3(-halfW, 0.01f, 0f));
+            w.borderLine.SetPosition(1, new Vector3(-halfW, 0.01f, dist));
+            w.borderLine.SetPosition(2, new Vector3(halfW, 0.01f, dist));
+            w.borderLine.SetPosition(3, new Vector3(halfW, 0.01f, 0f));
+
+            Color bgCol = new Color(1f, 0.08f, 0.08f, Mathf.Lerp(0.12f, 0.35f, progress) + 0.1f * pulse);
+            Color fillCol = new Color(1f, Mathf.Lerp(0.35f, 0.05f, progress), 0.05f, Mathf.Lerp(0.35f, 0.78f, progress));
+            Color borderCol = new Color(1f, Mathf.Lerp(0.35f, 0.1f, progress), 0.1f, Mathf.Lerp(0.55f, 1f, progress) * (0.75f + 0.25f * pulse));
+            w.bgMat.color = bgCol;
+            w.fillMat.color = fillCol;
+            w.borderMat.color = borderCol;
+            w.borderLine.startColor = borderCol;
+            w.borderLine.endColor = borderCol;
         }
     }
 
@@ -1697,41 +1964,54 @@ public class NetworkManager : MonoBehaviour
         Renderer rend = go.GetComponentInChildren<Renderer>();
         if (prefab != null && rend != null) baseColor = GetRendColor(rend); // 프리팹은 원래 색을 깜빡임 기준으로 삼습니다.
         PlayerVisualController pv = AttachVisual(go, false, false, kind == 3, kind == 3 ? serverRadius : 0f); // [18.5] 보스만 링이 생깁니다.
-        return new MobView { go = go, rend = rend, baseColor = baseColor, target = pos, fusing = false, kind = kind, scaleToServer = scaleToServer, visual = pv };
+        return new MobView { go = go, rend = rend, baseColor = baseColor, target = pos, fusing = false, kind = kind, radius = serverRadius, scaleToServer = scaleToServer, visual = pv };
     }
 
-    // ===== 유성 장판 =====
+    // ===== [19.1] 유성 장판 (위치·반지름·폭발 틱 매칭으로 실제 Radius 크기를 정확히 반영합니다) =====
     private void SyncMeteors(IList<MeteorZone> list, uint serverTick)
     {
+        // 직전 스냅샷의 유성 중 이번 스냅샷에서 사라진 유성(= 방금 폭발한 유성)을 찾아 실제 반지름으로 연출합니다.
+        foreach (MeteorTrack prev in activeMeteors)
+        {
+            bool stillActive = false;
+            foreach (MeteorZone mz in list)
+            {
+                if (mz.Position == null) continue;
+                if (mz.ExplodeTick != prev.explodeTick) continue;
+                if (Mathf.Abs(mz.Radius - prev.radius) >= 0.05f) continue;
+                float dx = mz.Position.X - prev.pos.x;
+                float dz = mz.Position.Z - prev.pos.z;
+                if (dx * dx + dz * dz < 0.15f * 0.15f) { stillActive = true; break; }
+            }
+            if (!stillActive)
+            {
+                float r = prev.radius > 0.01f ? prev.radius : 3f; // 보스 유성 2.5m, C10 유성 3.0m 등 서버 실제 반경을 씁니다.
+                BattleVFXManager.Meteor(prev.pos, r);             // 화염 유성 폭발 파티클
+                BattleVFXManager.ShakeNear(prev.pos);             // 가까운 거리 카메라 흔들림
+                AudioManager.SfxAt(SfxType.Explosion, prev.pos);  // 폭발 효과음
+            }
+        }
+
         while (meteorViews.Count < list.Count)
         {
             GameObject z = CreatePrimitiveVisual(PrimitiveType.Cylinder, new Color(1f, 0.3f, 0f, 0.3f), Vector3.one);
             z.name = "MeteorZone";
             meteorViews.Add(z);
         }
+
+        activeMeteors.Clear(); // 이번 스냅샷 기준으로 추적 목록을 새로 채웁니다.
         for (int i = 0; i < meteorViews.Count; i++)
         {
             GameObject z = meteorViews[i];
             if (z == null) continue;
-            if (i >= list.Count)
-            {
-                Vector3 lastPos;
-                if (activeMeteors.TryGetValue(i, out lastPos)) // 방금까지 장판이 있었다면 폭발 시점입니다.
-                {
-                    BattleVFXManager.Meteor(lastPos, 3f); // 화염 유성 폭발 파티클
-                    BattleVFXManager.ShakeNear(lastPos); //  강한 카메라 흔들림
-                    AudioManager.SfxAt(SfxType.Explosion, lastPos); // 폭발 효과음
-                    activeMeteors.Remove(i);
-                }
-                z.SetActive(false);
-                continue;
-            }
+            if (i >= list.Count) { z.SetActive(false); continue; }
             MeteorZone mz = list[i];
             if (mz.Position == null) { z.SetActive(false); continue; }
             z.SetActive(true);
-            z.transform.position = new Vector3(mz.Position.X, 0.06f, mz.Position.Z);
-            activeMeteors[i] = z.transform.position; // 다음 프레임 폭발 감지용 위치 기록
+            Vector3 mPos = new Vector3(mz.Position.X, 0.06f, mz.Position.Z);
+            z.transform.position = mPos;
             z.transform.localScale = new Vector3(mz.Radius * 2f, 0.01f, mz.Radius * 2f);
+            activeMeteors.Add(new MeteorTrack { pos = mPos, radius = mz.Radius, explodeTick = mz.ExplodeTick }); // 다음 스냅샷 폭발 감지용입니다.
             long remain = (long)mz.ExplodeTick - (long)serverTick;     // 남은 틱입니다.
             float t = Mathf.Clamp01(1f - remain / meteorDelayTicks);   // 0(막 예약됨) ~ 1(곧 폭발) 진행도입니다.
             Renderer rend = z.GetComponent<Renderer>();
