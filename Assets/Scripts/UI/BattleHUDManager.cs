@@ -192,7 +192,7 @@ public class BattleHUDManager : MonoBehaviour
             {
                 ShowMatchEnd(nm.LastMatchEnd);                   // 결과 팝업을 바로 보여 줍니다.
             }
-            else if (nm.PendingChoices != null && nm.PendingChoices.Count > 0) // 이미 고를 카드가 있다면
+            else if (!nm.IsMyDead && nm.PendingChoices != null && nm.PendingChoices.Count > 0) // 살아 있고 고를 카드가 있다면
             {
                 ShowLevelUp(nm.PendingChoices);                  // 카드 팝업을 바로 보여 줍니다.
             }
@@ -356,7 +356,7 @@ public class BattleHUDManager : MonoBehaviour
     // 서버에서 카드 선택지가 도착했을 때 호출됩니다.
     private void HandleLevelUpChoices(IList<string> ids)
     {
-        if (nm != null && nm.IsMatchEnded) return;      // 매치가 끝났다면 팝업을 띄우지 않습니다.
+        if (nm != null && (nm.IsMatchEnded || nm.IsMyDead)) return; // 매치가 끝났거나 사망 상태라면 팝업을 띄우지 않습니다.
         ShowLevelUp(ids);                               // 팝업을 보여 줍니다.
     }
 
@@ -397,22 +397,25 @@ public class BattleHUDManager : MonoBehaviour
         float ratio = nm.LevelUpChoiceRemainingRatio;    // 남은 시간 비율입니다. (1 → 0)
         SetGauge(levelUpTimerSlider, levelUpTimerFill, ratio); // 게이지를 채웁니다.
 
-        // 선택지가 사라졌거나(서버 자동 선택, 매치 종료 등) 시간이 다 되었다면 팝업을 닫습니다.
-        if (nm.PendingChoices == null || ratio <= 0f)
+        // 사망, 매치 종료, 선택지 소멸(서버 자동 선택 등), 시간 초과 시 팝업을 즉시 닫아 UI 겹침을 막습니다.
+        if (nm.IsMyDead || nm.IsMatchEnded || nm.PendingChoices == null || ratio <= 0f)
         {
             HideLevelUp();                               // 팝업을 닫습니다.
             return;
         }
 
-        if (Input.GetKeyDown(KeyCode.Alpha1)) OnPickCard(0); // 1번 키는 첫 번째 카드입니다.
-        else if (Input.GetKeyDown(KeyCode.Alpha2)) OnPickCard(1); // 2번 키는 두 번째 카드입니다.
-        else if (Input.GetKeyDown(KeyCode.Alpha3)) OnPickCard(2); // 3번 키는 세 번째 카드입니다.
+        // 설정 팝업이 열려 있는 동안에는 1/2/3 단축키로 카드가 잘못 선택되지 않도록 막습니다.
+        if (settingsPopup != null && settingsPopup.IsOpen) return;
+
+        if (IsCardKeyPressed(0)) OnPickCard(0);      // 1번 키는 첫 번째 카드입니다.
+        else if (IsCardKeyPressed(1)) OnPickCard(1); // 2번 키는 두 번째 카드입니다.
+        else if (IsCardKeyPressed(2)) OnPickCard(2); // 3번 키는 세 번째 카드입니다.
     }
 
     // 카드 버튼 클릭 또는 단축키로 카드를 고를 때 호출됩니다.
     private void OnPickCard(int index)
     {
-        if (nm == null) return;                          // 네트워크 담당자가 없으면 끝냅니다.
+        if (nm == null || nm.IsMyDead || nm.IsMatchEnded) { HideLevelUp(); return; } // 사망/종료 상태면 즉시 닫습니다.
         if (index < 0 || index >= shownChoiceCount) return; // 보이지 않는 칸이면 무시합니다.
         nm.SendSelectCard(index);                        // 서버에 선택을 보냅니다.
         HideLevelUp();                                   // 팝업을 즉시 닫습니다. (다음 레벨업이 쌓여 있으면 서버가 새로 보내 줍니다)
@@ -502,6 +505,26 @@ public class BattleHUDManager : MonoBehaviour
     private void OnSettingsClicked()
     {
         if (settingsPopup != null) settingsPopup.Toggle();
+    }
+
+    // Unity Input System 과 레거시 입력 설정 모두에서 안전하게 1/2/3 카드 선택 키를 감지합니다.
+    private static bool IsCardKeyPressed(int slotIndex)
+    {
+#if ENABLE_INPUT_SYSTEM
+        UnityEngine.InputSystem.Keyboard kb = UnityEngine.InputSystem.Keyboard.current;
+        if (kb != null)
+        {
+            if (slotIndex == 0 && kb.digit1Key.wasPressedThisFrame) return true;
+            if (slotIndex == 1 && kb.digit2Key.wasPressedThisFrame) return true;
+            if (slotIndex == 2 && kb.digit3Key.wasPressedThisFrame) return true;
+        }
+#endif
+#if ENABLE_LEGACY_INPUT_MANAGER
+        if (slotIndex == 0 && Input.GetKeyDown(KeyCode.Alpha1)) return true;
+        if (slotIndex == 1 && Input.GetKeyDown(KeyCode.Alpha2)) return true;
+        if (slotIndex == 2 && Input.GetKeyDown(KeyCode.Alpha3)) return true;
+#endif
+        return false;
     }
 
     // Unity Input System 과 레거시 입력 설정 모두에서 안전하게 ESC 키를 감지합니다.

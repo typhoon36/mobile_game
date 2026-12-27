@@ -1,0 +1,1668 @@
+// ===== 이 스크립트가 가져다 쓸 도구(라이브러리) 목록입니다 =====
+using GameProtocol;                 // PlayerState, MobState, ProjectileState, MeteorZone 등 패킷 양식입니다.
+using System.Collections.Generic;   // Dictionary, List, HashSet 도구입니다.
+using UnityEngine;                  // 유니티의 기본 도구입니다.
+using Vector3 = UnityEngine.Vector3; // GameProtocol.Vector3 와의 이름 충돌을 막습니다.
+
+// NetworkManager 의 Inspector 설정을 ArenaManager 로 전달할 때 쓰는 경량 설정 꾸러미입니다.
+// (TitleScene 의 NetworkManager 에 연결된 기존 프리팹 슬롯을 100% 그대로 이어받기 위해 사용합니다)
+public sealed class ArenaVisualConfig
+{
+    public float mapLimitX = 50f;
+    public float mapLimitZ = 25f;
+    public float fixedTickInterval = 0.05f;
+
+    public bool followCamera = true;
+    public Vector3 cameraOffset = new Vector3(0f, 35f, -18f);
+    public float spectateFollowSpeed = 8f;
+
+    public GameObject localPlayerPrefab;
+    public GameObject remotePlayerPrefab;
+    public GameObject playerPrefab;
+    public bool tintSharedPlayerPrefab = true;
+    public Color localTintColor = new Color(0.4f, 0.6f, 1f, 1f);
+    public Color remoteTintColor = new Color(1f, 0.4f, 0.4f, 1f);
+
+    public GameObject itemCapsulePrefab;
+    public GameObject monsterPrefab;
+    public GameObject bossPrefab;
+
+    public GameObject playerProjectilePrefab;
+    public GameObject enemyProjectilePrefab;
+    public GameObject bossProjectilePrefab;
+    public GameObject expGemPrefab;
+    public bool scalePrefabToServerRadius = false;
+
+    public float otherPlayerLerpSpeed = 15f;
+    public float mobLerpSpeed = 15f;
+    public float bossChargeLerpSpeed = 35f;
+    public float projectileLerpSpeed = 30f;
+    public float rotateLerpSpeed = 12f;
+    public float modelYawOffset = 0f;
+
+    public GameObject healthBarPrefab;
+    public float playerHealthBarOffset = 1.8f;
+    public float monsterHealthBarOffset = 1.6f;
+    public float bossHealthBarOffset = 3.2f;
+    public float playerBarWidth = 3f;
+    public float mobBarWidth = 2.4f;
+    public float bossBarWidth = 5f;
+    public Color myBarColor = new Color(0.25f, 0.9f, 0.3f, 1f);
+    public Color enemyBarColor = new Color(0.95f, 0.2f, 0.2f, 1f);
+    public Color mobBarColor = new Color(1f, 0.6f, 0.1f, 1f);
+    public Color bossBarColor = new Color(0.65f, 0.25f, 0.95f, 1f);
+
+    public bool enableFloatingText = true;
+    public GameObject floatingTextPrefab;
+    public float floatingTextSize = 8f;
+    public float floatingTextHeight = 2.2f;
+    public Color damageColor = new Color(1f, 0.95f, 0.4f, 1f);
+    public Color myDamageColor = new Color(1f, 0.25f, 0.25f, 1f);
+    public Color healColor = new Color(0.3f, 1f, 0.4f, 1f);
+    public Color expColor = new Color(0.3f, 0.95f, 1f, 1f);
+
+    public float aimIndicatorLength = 8f;
+    public Color aimIndicatorColor = new Color(1f, 1f, 0.3f, 0.85f);
+
+    public bool createGuideFloor = true;
+    public Color guideFloorColor = new Color(0.12f, 0.14f, 0.18f, 1f);
+    public Color guideLineColor = new Color(0.25f, 0.32f, 0.42f, 1f);
+    public bool showZoneWalls = true;
+    public float zoneWallHeight = 8f;
+    public Color zoneWallColor = new Color(1f, 0.15f, 0.15f, 0.22f);
+    public bool showOutsideTint = true;
+    public Color outsideTintColor = new Color(1f, 0.1f, 0.1f, 0.22f);
+}
+
+// 인게임 씬(Game_BattleRoyale)의 월드 오브젝트(플레이어·몬스터·보스·투사체·보석·수호 구체·유성 장판),
+// 사각 안전 구역(SafeZone), 조준선, 체력바, 플로팅 텍스트 및 팔로우/관전 카메라를 전담하는 매니저입니다.
+// DontDestroyOnLoad 가 아닌 씬 종속 오브젝트로 동작하여 씬 언로드 시 모든 리소스를 누수 없이 정리합니다.
+public class ArenaManager : MonoBehaviour
+{
+    // ===== 선택적 프리팹 오버라이드 (비워 두면 NetworkManager 의 기존 Inspector 설정을 자동 상속합니다) =====
+    [Header("선택적 프리팹 오버라이드 (비워 두면 NetworkManager 설정 상속)")]
+    [SerializeField] private GameObject localPlayerPrefabOverride;
+    [SerializeField] private GameObject remotePlayerPrefabOverride;
+    [SerializeField] private GameObject playerPrefabOverride;
+    [SerializeField] private GameObject itemCapsulePrefabOverride;
+    [SerializeField] private GameObject monsterPrefabOverride;
+    [SerializeField] private GameObject bossPrefabOverride;
+    [SerializeField] private GameObject playerProjectilePrefabOverride;
+    [SerializeField] private GameObject enemyProjectilePrefabOverride;
+    [SerializeField] private GameObject bossProjectilePrefabOverride;
+    [SerializeField] private GameObject expGemPrefabOverride;
+    [SerializeField] private GameObject healthBarPrefabOverride;
+    [SerializeField] private GameObject floatingTextPrefabOverride;
+
+    // ===== [19.1] 보스 돌진 전조 경고선(바닥 띠) 화면 정보 =====
+    private sealed class ChargeWarningView
+    {
+        public GameObject root;
+        public Transform bgTransform;
+        public Transform fillTransform;
+        public LineRenderer borderLine;
+        public Material bgMat;
+        public Material fillMat;
+        public Material borderMat;
+
+        public void Dispose()
+        {
+            if (root != null) Destroy(root);
+            if (bgMat != null) Destroy(bgMat);
+            if (fillMat != null) Destroy(fillMat);
+            if (borderMat != null) Destroy(borderMat);
+            root = null; bgTransform = null; fillTransform = null; borderLine = null;
+            bgMat = null; fillMat = null; borderMat = null;
+        }
+    }
+
+    // ===== [19.1] 유성 장판 폭발 추적용 정보 =====
+    private struct MeteorTrack
+    {
+        public Vector3 pos;
+        public float radius;
+        public uint explodeTick;
+    }
+
+    // ===== 몬스터 화면 정보 =====
+    private sealed class MobView
+    {
+        public GameObject go;
+        public Renderer rend;
+        public Color baseColor;
+        public Vector3 target;
+        public bool fusing;
+        public int kind;
+        public float radius;
+        public bool scaleToServer;
+        public bool blinkApplied;
+        public bool dead;
+        public float deadDestroyTime;
+        public int bossState;
+        public Vector3 chargeTargetPos;
+        public uint stateEndTick;
+        public float chargeTotalTicks;
+        public ChargeWarningView chargeWarning;
+        public PlayerVisualController visual;
+        public WorldHealthBar bar;
+        public Material ownedMat; // 기본 도형 폴백 시 직접 생성한 머티리얼입니다. (파괴 시 함께 해제)
+    }
+
+    // ===== 투사체 화면 정보 =====
+    private sealed class ProjView
+    {
+        public GameObject go;
+        public Vector3 target;
+        public bool scaleToServer;
+        public Material ownedMat;     // 기본 도형 폴백 시 생성한 코어 머티리얼입니다.
+        public Material ownedAuraMat; // 보스 투사체 폴백 시 생성한 오라 머티리얼입니다.
+    }
+
+    // ===== 공개 상태 프로퍼티 =====
+    public bool IsReady { get; private set; }               // 아레나 비주얼이 초기화되었는지 나타냅니다.
+    public Transform MyCharacter { get; private set; }      // 내 캐릭터 Transform 입니다.
+    public long SpectateTargetId { get { return spectateTargetId; } }
+    public int SpectateCandidateCount { get { FillSpectateCache(); return spectateCache.Count; } }
+
+    // ===== 소유자 및 설정 참조 =====
+    private NetworkManager owner;                           // 이 아레나를 구동하는 네트워크 담당자입니다.
+    private ArenaVisualConfig cfg = new ArenaVisualConfig(); // 적용된 비주얼 설정 꾸러미입니다.
+
+    // ===== 내 캐릭터 비주얼 / 체력바 / 조준선 =====
+    private PlayerVisualController myVisual;
+    private WorldHealthBar myBar;
+    private LineRenderer aimLine;
+    private bool hasPrevMy = false;
+    private int prevMyLevel = 0;
+    private bool prevMyDead = false;
+
+    // ===== 카메라 및 관전 상태 =====
+    private long spectateTargetId = 0;
+    private readonly List<long> spectateCache = new List<long>();
+    private Vector3 cameraFocus = Vector3.zero;
+    private bool cameraFocusInit = false;
+
+    // ===== 엔티티 화면 보관함 =====
+    private readonly Dictionary<long, GameObject> otherPlayers = new Dictionary<long, GameObject>();
+    private readonly Dictionary<long, PlayerVisualController> otherVisuals = new Dictionary<long, PlayerVisualController>();
+    private readonly HashSet<long> otherDead = new HashSet<long>();
+    private readonly Dictionary<long, Vector3> targetPositions = new Dictionary<long, Vector3>();
+    private readonly Dictionary<long, WorldHealthBar> otherBars = new Dictionary<long, WorldHealthBar>();
+    private readonly Dictionary<long, float> otherHp = new Dictionary<long, float>();
+
+    private readonly Dictionary<long, MobView> mobViews = new Dictionary<long, MobView>();
+    private readonly Dictionary<long, float> mobHp = new Dictionary<long, float>();
+    private readonly Dictionary<long, ProjView> projViews = new Dictionary<long, ProjView>();
+    private readonly Dictionary<long, GameObject> gemViews = new Dictionary<long, GameObject>();
+    private readonly Dictionary<long, Material> gemOwnedMats = new Dictionary<long, Material>();
+
+    private readonly Dictionary<long, int> orbLevels = new Dictionary<long, int>();
+    private readonly Dictionary<long, List<GameObject>> orbViews = new Dictionary<long, List<GameObject>>();
+    private readonly List<GameObject> meteorViews = new List<GameObject>();
+    private readonly List<Material> meteorMats = new List<Material>();
+    private readonly List<MeteorTrack> activeMeteors = new List<MeteorTrack>();
+
+    // ===== 안전 구역 / 바닥 비주얼 =====
+    private LineRenderer safeBoundLine;
+    private LineRenderer mapBorderLine;
+    private float targetSafeBoundX = 50f;
+    private float targetSafeBoundZ = 25f;
+    private float displayedSafeBoundX = 50f;
+    private float displayedSafeBoundZ = 25f;
+    private GameObject arenaVisualsRoot;
+    private readonly GameObject[] zoneWalls = new GameObject[4];
+    private readonly GameObject[] outsideTints = new GameObject[4];
+
+    // ===== 동적 리소스 누수 방지용 추적 목록 =====
+    private readonly List<Material> arenaOwnedMaterials = new List<Material>();
+    private readonly List<Texture2D> arenaOwnedTextures = new List<Texture2D>();
+    private Material sharedOrbMaterial; // C09 수호 구체 공용 머티리얼입니다.
+
+    // ===== 프레임/스냅샷 GC 최소화용 재사용 버퍼 =====
+    private readonly HashSet<long> snapOtherIds = new HashSet<long>();
+    private readonly HashSet<long> snapAllPlayerIds = new HashSet<long>();
+    private readonly HashSet<long> snapSeenIds = new HashSet<long>();
+    private readonly List<long> reusableRemoveIds = new List<long>();
+
+    // ===== 서버 규격 상수 =====
+    private const float MeteorDelayTicks = 30f;
+    private const float OrbStep = 0.15f;
+    private const float OrbOrbit = 2.0f;
+    private const long BossOwnerIdThreshold = 1L << 40;
+
+    // ===== 초기화: NetworkManager.EnterArena() 에서 호출합니다 =====
+    public void Initialize(NetworkManager networkManager, ArenaVisualConfig visualConfig)
+    {
+        if (IsReady) return; // 이미 초기화되어 있다면 중복 생성하지 않습니다.
+        owner = networkManager;
+        cfg = visualConfig != null ? visualConfig : new ArenaVisualConfig();
+
+        // 내 캐릭터 비주얼을 생성하고 컨트롤러를 붙입니다.
+        if (MyCharacter == null)
+        {
+            GameObject me = CreatePlayerVisual(true);
+            me.name = "MyCharacter";
+            MyCharacter = me.transform;
+            myVisual = AttachVisual(me, true, true, false, 0f);
+        }
+
+        // 아레나 바닥·안전 구역 경계선·벽·덮개를 구축합니다.
+        CreateArenaVisuals();
+        mapBorderLine = CreateSquareLine("MapBorderLine", new Color(0.6f, 0.6f, 0.6f, 1f), 0.2f);
+        safeBoundLine = CreateSquareLine("SafeBoundLine", new Color(1f, 0.15f, 0.15f, 1f), 0.4f);
+        targetSafeBoundX = cfg.mapLimitX;
+        targetSafeBoundZ = cfg.mapLimitZ;
+        displayedSafeBoundX = cfg.mapLimitX;
+        displayedSafeBoundZ = cfg.mapLimitZ;
+        SetRectLine(mapBorderLine, cfg.mapLimitX, cfg.mapLimitZ);
+        SetRectLine(safeBoundLine, displayedSafeBoundX, displayedSafeBoundZ);
+        UpdateZoneVisuals(displayedSafeBoundX, displayedSafeBoundZ);
+
+        // 조준선과 내 머리 위 월드 체력바를 만듭니다.
+        aimLine = CreateAimLine();
+        myBar = CreateWorldBar(MyCharacter, cfg.playerHealthBarOffset, cfg.playerBarWidth, cfg.myBarColor);
+        cameraFocusInit = false;
+        IsReady = true;
+    }
+
+    // ===== 정리: 씬 이탈 시 모든 월드 오브젝트와 동적 Material/Texture2D 를 완전히 해제합니다 =====
+    public void Cleanup()
+    {
+        IsReady = false;
+
+        foreach (KeyValuePair<long, GameObject> pair in otherPlayers) { if (pair.Value != null) Destroy(pair.Value); }
+        otherPlayers.Clear();
+        otherVisuals.Clear();
+        otherDead.Clear();
+        targetPositions.Clear();
+        otherHp.Clear();
+
+        foreach (KeyValuePair<long, WorldHealthBar> pair in otherBars) DestroyBar(pair.Value);
+        otherBars.Clear();
+
+        foreach (KeyValuePair<long, MobView> pair in mobViews)
+        {
+            MobView v = pair.Value;
+            if (v.chargeWarning != null) v.chargeWarning.Dispose();
+            if (v.ownedMat != null) Destroy(v.ownedMat);
+            if (v.go != null) Destroy(v.go);
+            DestroyBar(v.bar);
+        }
+        mobViews.Clear();
+        mobHp.Clear();
+
+        foreach (KeyValuePair<long, ProjView> pair in projViews)
+        {
+            ProjView v = pair.Value;
+            if (v.ownedMat != null) Destroy(v.ownedMat);
+            if (v.ownedAuraMat != null) Destroy(v.ownedAuraMat);
+            if (v.go != null) Destroy(v.go);
+        }
+        projViews.Clear();
+
+        ClearGemViews();
+
+        foreach (KeyValuePair<long, List<GameObject>> pair in orbViews)
+        {
+            foreach (GameObject orb in pair.Value) { if (orb != null) Destroy(orb); }
+        }
+        orbViews.Clear();
+        orbLevels.Clear();
+        if (sharedOrbMaterial != null) { Destroy(sharedOrbMaterial); sharedOrbMaterial = null; }
+
+        for (int i = 0; i < meteorViews.Count; i++) { if (meteorViews[i] != null) Destroy(meteorViews[i]); }
+        meteorViews.Clear();
+        for (int i = 0; i < meteorMats.Count; i++) { if (meteorMats[i] != null) Destroy(meteorMats[i]); }
+        meteorMats.Clear();
+        activeMeteors.Clear();
+
+        hasPrevMy = false;
+        prevMyLevel = 0;
+        prevMyDead = false;
+
+        DestroyBar(myBar);
+        myBar = null;
+        if (aimLine != null) Destroy(aimLine.gameObject);
+        aimLine = null;
+        spectateTargetId = 0;
+        cameraFocusInit = false;
+
+        if (MyCharacter != null) Destroy(MyCharacter.gameObject);
+        MyCharacter = null;
+        myVisual = null;
+
+        if (mapBorderLine != null) Destroy(mapBorderLine.gameObject);
+        mapBorderLine = null;
+        if (safeBoundLine != null) Destroy(safeBoundLine.gameObject);
+        safeBoundLine = null;
+
+        DestroyArenaVisuals();
+        DisposeOwnedAssets();
+    }
+
+    // ===== 씬 언로드로 오브젝트가 파괴될 때 누수 및 댕글링 참조를 자동으로 차단합니다 =====
+    private void OnDestroy()
+    {
+        Cleanup();
+        if (owner != null)
+        {
+            owner.NotifyArenaDestroyed(this);
+            owner = null;
+        }
+    }
+
+    // ===== 재접속/매치 리셋 시 이전 잔여 추적 데이터와 보석을 초기화합니다 =====
+    public void ResetMatchVisuals()
+    {
+        hasPrevMy = false;
+        prevMyLevel = 0;
+        prevMyDead = false;
+        otherHp.Clear();
+        mobHp.Clear();
+        activeMeteors.Clear();
+        spectateTargetId = 0;
+        cameraFocusInit = false;
+        if (myVisual != null) myVisual.SetDead(false);
+        ClearGemViews();
+    }
+
+    // ===== 내 캐릭터 비주얼 명령 =====
+    public void SyncMyTransform(Vector3 worldPos)
+    {
+        if (MyCharacter != null) MyCharacter.position = worldPos;
+    }
+
+    public void NotifyLocalAttack(Vector2 aimDir)
+    {
+        if (myVisual == null) return;
+        myVisual.SetLookDirection(new Vector3(aimDir.x, 0f, aimDir.y));
+        myVisual.TriggerAttack();
+    }
+
+    public void SetLocalDead(bool dead)
+    {
+        if (myVisual != null) myVisual.SetDead(dead);
+    }
+
+    // ===== 매 프레임 화면 보간·이펙트·안전 구역·조준선 갱신 (NetworkManager.Update 에서 호출) =====
+    public void TickVisuals(float dt, uint lastServerTick, float lastSnapshotTime, bool hasSpawn, bool myIsDead, bool matchEnded, string nickname, int myLevel, float myHp, float myMaxHp)
+    {
+        if (!IsReady) return;
+        SmoothMoveOthers(dt);
+        UpdateMobBlink();
+        UpdateBossChargeWarnings(lastServerTick, lastSnapshotTime);
+        UpdateOrbs(lastServerTick, lastSnapshotTime, myIsDead);
+        UpdateSafeBoundLine(dt);
+        UpdateMyBar(hasSpawn, myIsDead, nickname, myLevel, myHp, myMaxHp);
+        UpdateAimIndicator(myIsDead, matchEnded);
+        HandleSpectateKeys();
+    }
+
+    // ===== LateUpdate: 팔로우 및 관전 카메라 =====
+    private void LateUpdate()
+    {
+        if (!IsReady || owner == null || !cfg.followCamera) return;
+        Camera cam = Camera.main;
+        if (cam == null) return;
+
+        Transform focusTarget = MyCharacter;
+        bool spectating = owner.IsSpectating;
+        if (spectating)
+        {
+            UpdateSpectateTarget();
+            GameObject targetGo;
+            if (spectateTargetId != 0 && otherPlayers.TryGetValue(spectateTargetId, out targetGo) && targetGo != null)
+            {
+                focusTarget = targetGo.transform;
+            }
+        }
+        if (focusTarget == null) return;
+
+        Vector3 desired = focusTarget.position;
+        if (!cameraFocusInit || !spectating)
+        {
+            cameraFocus = desired;
+            cameraFocusInit = true;
+        }
+        else
+        {
+            cameraFocus = Vector3.Lerp(cameraFocus, desired, 1f - Mathf.Exp(-cfg.spectateFollowSpeed * Time.deltaTime));
+        }
+
+        Vector3 shake = BattleVFXManager.Instance != null ? BattleVFXManager.Instance.ShakeOffset : Vector3.zero;
+        cam.transform.position = cameraFocus + cfg.cameraOffset + shake;
+        cam.transform.LookAt(cameraFocus);
+    }
+
+    // ===== 안전 구역 목표 크기 갱신 =====
+    public void SetSafeBoundsTarget(float halfX, float halfZ)
+    {
+        targetSafeBoundX = halfX;
+        targetSafeBoundZ = halfZ;
+    }
+
+    // ===== 스냅샷 처리용 플레이어 목록 시작 / 개별 갱신 / 종료 =====
+    public void BeginPlayersSync()
+    {
+        snapOtherIds.Clear();
+        snapAllPlayerIds.Clear();
+    }
+
+    public void RegisterSnapshotPlayer(long playerId, int orbLevel)
+    {
+        snapAllPlayerIds.Add(playerId);
+        orbLevels[playerId] = orbLevel;
+    }
+
+    // 내 체력·경험치·레벨·사망 변화에 맞춰 플로팅 텍스트, 피격 플래시, 셰이크, 효과음을 연출합니다.
+    public void TrackMyChanges(PlayerState p, float prevHp, int prevLevel, int prevExp, int prevNextExp, bool prevDead)
+    {
+        if (hasPrevMy && MyCharacter != null)
+        {
+            Vector3 head = MyCharacter.position + Vector3.up * cfg.floatingTextHeight;
+            if (!prevDead) // 이전에 살아 있었을 때만 피격/회복 연출을 재생합니다. (부활 회복 제외)
+            {
+                if (p.Hp < prevHp - 0.01f)
+                {
+                    SpawnFloating(head, "-" + Mathf.CeilToInt(prevHp - p.Hp), cfg.myDamageColor);
+                    BattleVFXManager.Flash(MyCharacter.gameObject, cfg.myDamageColor);
+                    BattleVFXManager.ShakeSelf();
+                    AudioManager.Sfx(SfxType.Hit, 0.8f);
+                }
+                else if (p.Hp > prevHp + 0.01f && !p.IsDead && prevHp > 0f)
+                {
+                    SpawnFloating(head, "+" + Mathf.CeilToInt(p.Hp - prevHp), cfg.healColor);
+                }
+            }
+
+            int gain = 0;
+            if (p.Level == prevLevel && p.Exp > prevExp) gain = p.Exp - prevExp;
+            else if (p.Level == prevLevel + 1) gain = (prevNextExp - prevExp) + p.Exp;
+            if (gain > 0) SpawnFloating(head + Vector3.up * 0.8f, "+" + gain + " EXP", cfg.expColor);
+
+            if (p.Level > prevMyLevel && prevMyLevel > 0)
+            {
+                BattleVFXManager.LevelUp(MyCharacter.position);
+                AudioManager.Sfx(SfxType.LevelUp);
+            }
+            if (!prevMyDead && p.IsDead)
+            {
+                AudioManager.Sfx(SfxType.Death);
+            }
+        }
+        hasPrevMy = true;
+        prevMyLevel = p.Level;
+        prevMyDead = p.IsDead;
+    }
+
+    public void SyncRemotePlayer(PlayerState p, Vector3 pos)
+    {
+        snapOtherIds.Add(p.PlayerId);
+        GameObject existing;
+        bool found = otherPlayers.TryGetValue(p.PlayerId, out existing) && existing != null;
+        if (!found) existing = SpawnOtherPlayer(p.PlayerId, pos);
+        else targetPositions[p.PlayerId] = pos;
+
+        float prevHp;
+        if (found && otherHp.TryGetValue(p.PlayerId, out prevHp) && prevHp > 0f)
+        {
+            Vector3 head = pos + Vector3.up * cfg.floatingTextHeight;
+            if (p.Hp < prevHp - 0.01f)
+            {
+                SpawnFloating(head, "-" + Mathf.CeilToInt(prevHp - p.Hp), cfg.damageColor);
+                BattleVFXManager.Flash(existing, Color.white);
+                AudioManager.SfxAt(SfxType.Hit, pos);
+            }
+            else if (p.Hp > prevHp + 0.01f && !p.IsDead)
+            {
+                SpawnFloating(head, "+" + Mathf.CeilToInt(p.Hp - prevHp), cfg.healColor);
+            }
+        }
+        otherHp[p.PlayerId] = p.Hp;
+
+        if (p.IsDead) otherDead.Add(p.PlayerId);
+        else otherDead.Remove(p.PlayerId);
+
+        PlayerVisualController ov;
+        if (otherVisuals.TryGetValue(p.PlayerId, out ov) && ov != null) ov.SetDead(p.IsDead);
+
+        WorldHealthBar otherBar;
+        if (otherBars.TryGetValue(p.PlayerId, out otherBar) && otherBar != null)
+        {
+            otherBar.SetInfo(p.Level, p.Hp, p.MaxHp, !p.IsDead);
+        }
+
+        if (owner != null) owner.NotifyOtherPlayerMoved(p.PlayerId, pos);
+    }
+
+    public void FinishPlayersSync()
+    {
+        reusableRemoveIds.Clear();
+        foreach (long id in otherPlayers.Keys)
+        {
+            if (!snapOtherIds.Contains(id)) reusableRemoveIds.Add(id);
+        }
+        for (int i = 0; i < reusableRemoveIds.Count; i++) RemoveOtherPlayer(reusableRemoveIds[i]);
+
+        reusableRemoveIds.Clear();
+        foreach (long id in orbLevels.Keys)
+        {
+            if (!snapAllPlayerIds.Contains(id)) reusableRemoveIds.Add(id);
+        }
+        for (int i = 0; i < reusableRemoveIds.Count; i++) orbLevels.Remove(reusableRemoveIds[i]);
+    }
+
+    // ===== 상대 입장 / 퇴장 =====
+    public void HandlePlayerEnter(PlayerEnter enter, long myPlayerId)
+    {
+        if (enter == null || enter.PlayerId == myPlayerId) return;
+        GameObject existing;
+        if (otherPlayers.TryGetValue(enter.PlayerId, out existing) && existing != null) return;
+        Vector3 pos = enter.Position == null ? Vector3.zero : new Vector3(enter.Position.X, enter.Position.Y, enter.Position.Z);
+        SpawnOtherPlayer(enter.PlayerId, pos);
+    }
+
+    public void RemoveOtherPlayer(long playerId)
+    {
+        GameObject obj;
+        if (!otherPlayers.TryGetValue(playerId, out obj)) return;
+        if (obj != null) Destroy(obj);
+        otherPlayers.Remove(playerId);
+        otherVisuals.Remove(playerId);
+        otherDead.Remove(playerId);
+        targetPositions.Remove(playerId);
+        otherHp.Remove(playerId);
+
+        WorldHealthBar bar;
+        if (otherBars.TryGetValue(playerId, out bar))
+        {
+            DestroyBar(bar);
+            otherBars.Remove(playerId);
+        }
+        Debug.Log("[상대 퇴장] 플레이어 " + playerId + " 캐릭터를 삭제했습니다.");
+        if (owner != null) owner.NotifyOtherPlayerLeft(playerId);
+    }
+
+    // ===== 경험치 보석 =====
+    public void HandleSpawnGem(SpawnGem g)
+    {
+        if (g == null || g.Position == null || gemViews.ContainsKey(g.GemId)) return;
+        Vector3 pos = new Vector3(g.Position.X, 0.3f, g.Position.Z);
+        GameObject prefab = ResolveExpGemPrefab();
+        GameObject go;
+        if (prefab != null)
+        {
+            go = Instantiate(prefab, pos, Quaternion.identity);
+        }
+        else
+        {
+            Material mat;
+            go = CreatePrimitiveVisual(PrimitiveType.Sphere, new Color(1f, 0.9f, 0.1f, 1f), Vector3.one * 0.5f, out mat);
+            go.transform.position = pos;
+            if (mat != null) gemOwnedMats[g.GemId] = mat;
+        }
+        go.name = "Gem_" + g.GemId;
+        gemViews[g.GemId] = go;
+    }
+
+    public void HandleCollectGem(CollectGem c, long myPlayerId)
+    {
+        if (c == null) return;
+        GameObject go;
+        if (gemViews.TryGetValue(c.GemId, out go))
+        {
+            if (go != null)
+            {
+                BattleVFXManager.GemCollect(go.transform.position);
+                AudioManager.SfxAt(SfxType.Pickup, go.transform.position);
+                Destroy(go);
+            }
+            gemViews.Remove(c.GemId);
+        }
+        Material mat;
+        if (gemOwnedMats.TryGetValue(c.GemId, out mat))
+        {
+            if (mat != null) Destroy(mat);
+            gemOwnedMats.Remove(c.GemId);
+        }
+        if (c.CollectorId == myPlayerId) Debug.Log("[보석] 내가 보석 " + c.GemId + " 을(를) 주웠습니다.");
+    }
+
+    public void ClearGemViews()
+    {
+        foreach (KeyValuePair<long, GameObject> pair in gemViews) { if (pair.Value != null) Destroy(pair.Value); }
+        gemViews.Clear();
+        foreach (KeyValuePair<long, Material> pair in gemOwnedMats) { if (pair.Value != null) Destroy(pair.Value); }
+        gemOwnedMats.Clear();
+    }
+
+    // ===== 몬스터 / 보스 동기화 =====
+    public void SyncMobs(IList<MobState> list, uint serverTick, bool myIsDead)
+    {
+        snapSeenIds.Clear();
+        GameObject capsulePrefab = ResolveItemCapsulePrefab();
+        GameObject dronePrefab = ResolveMonsterPrefab();
+        GameObject bossPrefab = ResolveBossPrefab();
+
+        for (int idx = 0; idx < list.Count; idx++)
+        {
+            MobState ms = list[idx];
+            if (ms.Position == null) continue;
+            snapSeenIds.Add(ms.MobId);
+
+            float diameter = ms.Radius * 2f;
+            bool hasPrefab = (ms.Kind == 1 && capsulePrefab != null) || (ms.Kind == 2 && dronePrefab != null) || (ms.Kind == 3 && bossPrefab != null);
+            float y = hasPrefab ? 0f : (ms.Kind == 3 ? 1f : ms.Radius);
+            Vector3 pos = new Vector3(ms.Position.X, y, ms.Position.Z);
+
+            MobView v;
+            if (!mobViews.TryGetValue(ms.MobId, out v) || v.go == null)
+            {
+                v = CreateMobView(ms.Kind, pos, ms.Radius);
+                float barHeight = ms.Kind == 3 ? cfg.bossHealthBarOffset : cfg.monsterHealthBarOffset;
+                float barWidth = ms.Kind == 3 ? cfg.bossBarWidth : cfg.mobBarWidth;
+                Color barColor = ms.Kind == 3 ? cfg.bossBarColor : cfg.mobBarColor;
+                v.bar = CreateWorldBar(v.go.transform, barHeight, barWidth, barColor);
+                v.bar.SetName(MobName(ms.Kind));
+                mobViews[ms.MobId] = v;
+            }
+            v.radius = ms.Radius;
+
+            float prevHp;
+            if (mobHp.TryGetValue(ms.MobId, out prevHp) && prevHp > 0f)
+            {
+                Vector3 head = pos + Vector3.up * (ms.Kind == 3 ? 3f : ms.Radius + 1f);
+                if (ms.Hp < prevHp - 0.01f)
+                {
+                    SpawnFloating(head, "-" + Mathf.CeilToInt(prevHp - ms.Hp), cfg.damageColor);
+                    BattleVFXManager.Flash(v.go, Color.white);
+                    AudioManager.SfxAt(SfxType.Hit, pos);
+                }
+                else if (ms.Hp > prevHp + 0.01f && ms.IsAlive)
+                {
+                    SpawnFloating(head, "+" + Mathf.CeilToInt(ms.Hp - prevHp), cfg.healColor);
+                }
+            }
+            mobHp[ms.MobId] = ms.Hp;
+
+            if (!v.fusing && ms.IsFusing)
+            {
+                if (v.visual != null) v.visual.TriggerAttack();
+                if (ms.Kind == 3) BattleVFXManager.Enrage(pos, ms.Radius);
+            }
+
+            if (ms.Kind == 3) // 보스 돌진 상태 기계(0=일반, 1=돌진 전조, 2=돌진 중) 동기화
+            {
+                int prevBossState = v.bossState;
+                v.bossState = ms.IsAlive ? ms.BossState : 0;
+                v.stateEndTick = ms.StateEndTick;
+
+                if (ms.IsAlive)
+                {
+                    if (ms.BossState == 1)
+                    {
+                        if (ms.TargetPosition != null)
+                        {
+                            v.chargeTargetPos = new Vector3(ms.TargetPosition.X, 0f, ms.TargetPosition.Z);
+                            Vector3 chargeDir = v.chargeTargetPos - pos; chargeDir.y = 0f;
+                            if (v.visual != null && chargeDir.sqrMagnitude > 0.0001f) v.visual.SetLookDirection(chargeDir);
+                        }
+                        if (prevBossState != 1)
+                        {
+                            long remain = (long)ms.StateEndTick - (long)serverTick;
+                            v.chargeTotalTicks = remain > 0 ? (float)remain : 20f;
+                            AudioManager.SfxAt(SfxType.BossChargeWarn, pos);
+                        }
+                    }
+                    else if (ms.BossState == 2)
+                    {
+                        if (ms.TargetPosition != null)
+                        {
+                            v.chargeTargetPos = new Vector3(ms.TargetPosition.X, 0f, ms.TargetPosition.Z);
+                            Vector3 chargeDir = v.chargeTargetPos - pos; chargeDir.y = 0f;
+                            if (v.visual != null && chargeDir.sqrMagnitude > 0.0001f) v.visual.SetLookDirection(chargeDir);
+                        }
+                        if (prevBossState != 2 && v.visual != null) v.visual.TriggerAttack();
+                    }
+                    else if (prevBossState == 2 && ms.BossState == 0)
+                    {
+                        BattleVFXManager.BossChargeImpact(pos, ms.Radius);
+                        BattleVFXManager.ShakeNear(pos);
+                        AudioManager.SfxAt(SfxType.BossChargeImpact, pos);
+                        if (v.visual != null) v.visual.TriggerAttack();
+                    }
+                }
+            }
+
+            // 일반 상태 보스의 근접 강타 시선 연동
+            if (ms.Kind == 3 && ms.IsAlive && ms.BossState == 0 && v.visual != null)
+            {
+                Vector3 nearestDir = Vector3.zero;
+                float bestSq = 3.2f * 3.2f;
+                if (!myIsDead && MyCharacter != null)
+                {
+                    Vector3 d = MyCharacter.position - pos; d.y = 0f;
+                    if (d.sqrMagnitude <= bestSq) { bestSq = d.sqrMagnitude; nearestDir = d; }
+                }
+                foreach (KeyValuePair<long, GameObject> op in otherPlayers)
+                {
+                    if (op.Value == null || otherDead.Contains(op.Key)) continue;
+                    Vector3 d = op.Value.transform.position - pos; d.y = 0f;
+                    if (d.sqrMagnitude <= bestSq) { bestSq = d.sqrMagnitude; nearestDir = d; }
+                }
+                if (nearestDir.sqrMagnitude > 0.0001f)
+                {
+                    v.visual.SetLookDirection(nearestDir);
+                    v.visual.TriggerAttack();
+                }
+            }
+
+            v.target = pos;
+            v.fusing = ms.IsFusing;
+            if (v.scaleToServer) v.go.transform.localScale = ms.Kind == 3 ? new Vector3(diameter, 1f, diameter) : Vector3.one * diameter;
+            if (v.bar != null) v.bar.SetInfo(0, ms.Hp, ms.MaxHp, ms.IsAlive);
+
+            if (ms.IsAlive && v.dead)
+            {
+                v.dead = false;
+                v.deadDestroyTime = 0f;
+                v.go.transform.position = pos;
+                if (v.visual != null) v.visual.SetDead(false);
+            }
+            else if (!ms.IsAlive && !v.dead)
+            {
+                v.dead = true;
+                v.deadDestroyTime = Time.time + 1.5f;
+                if (v.chargeWarning != null && v.chargeWarning.root != null) v.chargeWarning.root.SetActive(false);
+                if (v.visual != null) v.visual.SetDead(true);
+                if (ms.Kind == 1 || ms.Kind == 2)
+                {
+                    BattleVFXManager.Explosion(pos, ms.Radius * 2.5f);
+                    BattleVFXManager.ShakeNear(pos);
+                    AudioManager.SfxAt(SfxType.Explosion, pos);
+                }
+            }
+        }
+
+        reusableRemoveIds.Clear();
+        foreach (long id in mobViews.Keys)
+        {
+            if (!snapSeenIds.Contains(id)) reusableRemoveIds.Add(id);
+        }
+        for (int i = 0; i < reusableRemoveIds.Count; i++)
+        {
+            long id = reusableRemoveIds[i];
+            MobView v = mobViews[id];
+            if (!v.dead)
+            {
+                v.dead = true;
+                v.deadDestroyTime = Time.time + 1.5f;
+                if (v.bar != null) v.bar.SetInfo(0, 0f, 1f, false);
+                if (v.chargeWarning != null && v.chargeWarning.root != null) v.chargeWarning.root.SetActive(false);
+                if (v.visual != null) v.visual.SetDead(true);
+            }
+            if (Time.time >= v.deadDestroyTime)
+            {
+                if (v.chargeWarning != null) { v.chargeWarning.Dispose(); v.chargeWarning = null; }
+                if (v.ownedMat != null) Destroy(v.ownedMat);
+                if (v.go != null) Destroy(v.go);
+                DestroyBar(v.bar);
+                mobViews.Remove(id);
+                mobHp.Remove(id);
+            }
+        }
+    }
+
+    // ===== 투사체 동기화 =====
+    public void SyncProjectiles(IList<ProjectileState> list, long myPlayerId)
+    {
+        snapSeenIds.Clear();
+        bool bossAimedThisTick = false;
+        GameObject playerProjPrefab = ResolvePlayerProjectilePrefab();
+        GameObject enemyProjPrefab = ResolveEnemyProjectilePrefab();
+        GameObject bossProjPrefab = ResolveBossProjectilePrefab();
+
+        for (int idx = 0; idx < list.Count; idx++)
+        {
+            ProjectileState ps = list[idx];
+            if (ps.Position == null) continue;
+            snapSeenIds.Add(ps.ProjectileId);
+            Vector3 pos = new Vector3(ps.Position.X, 0.5f, ps.Position.Z);
+
+            ProjView v;
+            if (!projViews.TryGetValue(ps.ProjectileId, out v) || v.go == null)
+            {
+                MobView bossView;
+                bool isBossProj = IsBossProjectileOwner(ps.OwnerId, out bossView);
+                bool mine = !isBossProj && ps.OwnerId == myPlayerId;
+                GameObject go;
+                bool scaleToServer;
+                Material ownedMat = null;
+                Material ownedAuraMat = null;
+
+                if (isBossProj)
+                {
+                    if (bossProjPrefab != null)
+                    {
+                        go = Instantiate(bossProjPrefab, pos, Quaternion.identity);
+                        scaleToServer = cfg.scalePrefabToServerRadius;
+                    }
+                    else
+                    {
+                        go = CreateBossProjectileFallback(pos, out ownedMat, out ownedAuraMat);
+                        scaleToServer = true;
+                    }
+                    go.name = "BossProjectile_" + ps.ProjectileId;
+                    BattleVFXManager.BossMuzzle(pos);
+                    AudioManager.SfxAt(SfxType.BossShoot, pos);
+
+                    if (bossView != null && bossView.go != null && !bossView.dead && bossView.visual != null)
+                    {
+                        if (!bossAimedThisTick && bossView.bossState == 0)
+                        {
+                            Vector3 shotDir = pos - bossView.go.transform.position;
+                            shotDir.y = 0f;
+                            if (shotDir.sqrMagnitude > 0.0001f)
+                            {
+                                bossView.visual.SetLookDirection(shotDir);
+                                bossAimedThisTick = true;
+                            }
+                        }
+                        bossView.visual.TriggerAttack();
+                    }
+                }
+                else
+                {
+                    GameObject prefab = mine ? playerProjPrefab : (enemyProjPrefab != null ? enemyProjPrefab : playerProjPrefab);
+                    if (prefab != null)
+                    {
+                        go = Instantiate(prefab, pos, Quaternion.identity);
+                        scaleToServer = cfg.scalePrefabToServerRadius;
+                    }
+                    else
+                    {
+                        Color c = mine ? new Color(1f, 0.9f, 0.2f, 1f) : new Color(1f, 0.2f, 0.8f, 1f);
+                        go = CreatePrimitiveVisual(PrimitiveType.Sphere, c, Vector3.one, out ownedMat);
+                        go.transform.position = pos;
+                        scaleToServer = true;
+                    }
+                    go.name = "Projectile_" + ps.ProjectileId;
+                    BattleVFXManager.Muzzle(pos);
+                    AudioManager.SfxAt(SfxType.Shoot, pos);
+
+                    PlayerVisualController shooter;
+                    if (!mine && otherVisuals.TryGetValue(ps.OwnerId, out shooter) && shooter != null)
+                    {
+                        shooter.SetLookDirection(pos - shooter.transform.position);
+                        shooter.TriggerAttack();
+                    }
+                }
+
+                v = new ProjView { go = go, target = pos, scaleToServer = scaleToServer, ownedMat = ownedMat, ownedAuraMat = ownedAuraMat };
+                projViews[ps.ProjectileId] = v;
+            }
+            v.target = pos;
+            if (v.scaleToServer) v.go.transform.localScale = Vector3.one * (Mathf.Max(ps.Radius, 0.1f) * 2f);
+        }
+
+        reusableRemoveIds.Clear();
+        foreach (long id in projViews.Keys)
+        {
+            if (!snapSeenIds.Contains(id)) reusableRemoveIds.Add(id);
+        }
+        for (int i = 0; i < reusableRemoveIds.Count; i++)
+        {
+            long id = reusableRemoveIds[i];
+            ProjView v = projViews[id];
+            if (v.go != null)
+            {
+                BattleVFXManager.Impact(v.go.transform.position);
+                Destroy(v.go);
+            }
+            if (v.ownedMat != null) Destroy(v.ownedMat);
+            if (v.ownedAuraMat != null) Destroy(v.ownedAuraMat);
+            projViews.Remove(id);
+        }
+    }
+
+    // ===== 유성 예고 장판 동기화 =====
+    public void SyncMeteors(IList<MeteorZone> list, uint serverTick)
+    {
+        for (int p = 0; p < activeMeteors.Count; p++)
+        {
+            MeteorTrack prev = activeMeteors[p];
+            bool stillActive = false;
+            for (int j = 0; j < list.Count; j++)
+            {
+                MeteorZone mz = list[j];
+                if (mz.Position == null) continue;
+                if (mz.ExplodeTick != prev.explodeTick) continue;
+                if (Mathf.Abs(mz.Radius - prev.radius) >= 0.05f) continue;
+                float dx = mz.Position.X - prev.pos.x;
+                float dz = mz.Position.Z - prev.pos.z;
+                if (dx * dx + dz * dz < 0.15f * 0.15f) { stillActive = true; break; }
+            }
+            if (!stillActive)
+            {
+                float r = prev.radius > 0.01f ? prev.radius : 3f;
+                BattleVFXManager.Meteor(prev.pos, r);
+                BattleVFXManager.ShakeNear(prev.pos);
+                AudioManager.SfxAt(SfxType.Explosion, prev.pos);
+            }
+        }
+
+        while (meteorViews.Count < list.Count)
+        {
+            Material mat;
+            GameObject z = CreatePrimitiveVisual(PrimitiveType.Cylinder, new Color(1f, 0.3f, 0f, 0.3f), Vector3.one, out mat);
+            z.name = "MeteorZone";
+            meteorViews.Add(z);
+            meteorMats.Add(mat);
+        }
+
+        activeMeteors.Clear();
+        for (int i = 0; i < meteorViews.Count; i++)
+        {
+            GameObject z = meteorViews[i];
+            if (z == null) continue;
+            if (i >= list.Count) { z.SetActive(false); continue; }
+            MeteorZone mz = list[i];
+            if (mz.Position == null) { z.SetActive(false); continue; }
+
+            z.SetActive(true);
+            Vector3 mPos = new Vector3(mz.Position.X, 0.06f, mz.Position.Z);
+            z.transform.position = mPos;
+            z.transform.localScale = new Vector3(mz.Radius * 2f, 0.01f, mz.Radius * 2f);
+            activeMeteors.Add(new MeteorTrack { pos = mPos, radius = mz.Radius, explodeTick = mz.ExplodeTick });
+
+            long remain = (long)mz.ExplodeTick - (long)serverTick;
+            float t = Mathf.Clamp01(1f - remain / MeteorDelayTicks);
+            if (i < meteorMats.Count && meteorMats[i] != null)
+            {
+                meteorMats[i].color = new Color(1f, Mathf.Lerp(0.6f, 0.1f, t), 0f, Mathf.Lerp(0.15f, 0.85f, t));
+            }
+        }
+    }
+
+    // ===== 관전 대상 제어 =====
+    public void SpectateNext() { StepSpectate(1); }
+    public void SpectatePrev() { StepSpectate(-1); }
+
+    private void FillSpectateCache()
+    {
+        spectateCache.Clear();
+        foreach (KeyValuePair<long, GameObject> pair in otherPlayers)
+        {
+            if (pair.Value != null && !otherDead.Contains(pair.Key)) spectateCache.Add(pair.Key);
+        }
+        spectateCache.Sort();
+    }
+
+    private void UpdateSpectateTarget()
+    {
+        FillSpectateCache();
+        if (spectateCache.Count == 0) { spectateTargetId = 0; return; }
+        if (spectateCache.Contains(spectateTargetId)) return;
+        long next = spectateCache[0];
+        for (int i = 0; i < spectateCache.Count; i++)
+        {
+            if (spectateCache[i] > spectateTargetId) { next = spectateCache[i]; break; }
+        }
+        spectateTargetId = next;
+    }
+
+    private void StepSpectate(int direction)
+    {
+        FillSpectateCache();
+        int count = spectateCache.Count;
+        if (count == 0) return;
+        int idx = spectateCache.IndexOf(spectateTargetId);
+        if (idx < 0) idx = 0;
+        else idx = (idx + direction + count) % count;
+        spectateTargetId = spectateCache[idx];
+    }
+
+    private void HandleSpectateKeys()
+    {
+        if (owner == null || !owner.IsSpectating) return;
+        if (IsKeyPressedThisFrame(KeyCode.Q)) SpectatePrev();
+        else if (IsKeyPressedThisFrame(KeyCode.E)) SpectateNext();
+    }
+
+    // ===== 매 프레임 화면 보간 / 이펙트 도우미 =====
+    private void SmoothMoveOthers(float dt)
+    {
+        float tPlayer = 1f - Mathf.Exp(-cfg.otherPlayerLerpSpeed * dt);
+        foreach (KeyValuePair<long, GameObject> pair in otherPlayers)
+        {
+            if (pair.Value == null) continue;
+            Vector3 target;
+            if (targetPositions.TryGetValue(pair.Key, out target))
+            {
+                pair.Value.transform.position = Vector3.Lerp(pair.Value.transform.position, target, tPlayer);
+            }
+        }
+
+        foreach (KeyValuePair<long, MobView> pair in mobViews)
+        {
+            MobView v = pair.Value;
+            if (v.go == null || !v.go.activeSelf || v.dead) continue;
+            float speed = (v.kind == 3 && v.bossState == 2) ? cfg.bossChargeLerpSpeed : cfg.mobLerpSpeed;
+            float tMob = 1f - Mathf.Exp(-speed * dt);
+            v.go.transform.position = Vector3.Lerp(v.go.transform.position, v.target, tMob);
+        }
+
+        float tProj = 1f - Mathf.Exp(-cfg.projectileLerpSpeed * dt);
+        foreach (KeyValuePair<long, ProjView> pair in projViews)
+        {
+            ProjView v = pair.Value;
+            if (v.go == null) continue;
+            Vector3 cur = v.go.transform.position;
+            Vector3 toTarget = v.target - cur;
+            if (toTarget.x * toTarget.x + toTarget.z * toTarget.z > 0.0004f)
+            {
+                RotateToward(v.go.transform, toTarget, dt * 3f);
+            }
+            v.go.transform.position = Vector3.Lerp(cur, v.target, tProj);
+        }
+    }
+
+    private void RotateToward(Transform t, Vector3 flatDir, float dt)
+    {
+        flatDir.y = 0f;
+        if (flatDir.sqrMagnitude < 0.0001f) return;
+        Quaternion want = Quaternion.LookRotation(flatDir.normalized, Vector3.up) * Quaternion.Euler(0f, cfg.modelYawOffset, 0f);
+        t.rotation = Quaternion.Slerp(t.rotation, want, 1f - Mathf.Exp(-cfg.rotateLerpSpeed * dt));
+    }
+
+    private void UpdateMobBlink()
+    {
+        float blink = Mathf.PingPong(Time.time * 6f, 1f);
+        foreach (KeyValuePair<long, MobView> pair in mobViews)
+        {
+            MobView v = pair.Value;
+            if (v.rend == null || v.dead) continue;
+            if (v.fusing)
+            {
+                SetRendColor(v.rend, Color.Lerp(v.baseColor, Color.red, blink));
+                v.blinkApplied = true;
+            }
+            else if (v.blinkApplied)
+            {
+                SetRendColor(v.rend, v.baseColor);
+                v.blinkApplied = false;
+            }
+        }
+    }
+
+    private void UpdateOrbs(uint lastServerTick, float lastSnapshotTime, bool myIsDead)
+    {
+        float sinceSnap = Mathf.Min(Time.time - lastSnapshotTime, cfg.fixedTickInterval * 2f);
+        float tickF = lastServerTick + sinceSnap / Mathf.Max(0.001f, cfg.fixedTickInterval);
+
+        reusableRemoveIds.Clear();
+        foreach (KeyValuePair<long, List<GameObject>> pair in orbViews)
+        {
+            int lv;
+            if (!orbLevels.TryGetValue(pair.Key, out lv) || lv <= 0) reusableRemoveIds.Add(pair.Key);
+        }
+        for (int i = 0; i < reusableRemoveIds.Count; i++)
+        {
+            long id = reusableRemoveIds[i];
+            List<GameObject> list = orbViews[id];
+            for (int j = 0; j < list.Count; j++) { if (list[j] != null) Destroy(list[j]); }
+            orbViews.Remove(id);
+        }
+
+        long myId = owner != null ? owner.MyPlayerId : 0;
+        Vector3 myPos = owner != null ? owner.MyWorldPosition : Vector3.zero;
+
+        foreach (KeyValuePair<long, int> pair in orbLevels)
+        {
+            if (pair.Value <= 0) continue;
+            Vector3 center;
+            bool visible = true;
+            if (pair.Key == myId)
+            {
+                center = MyCharacter != null ? MyCharacter.position : myPos;
+                visible = !myIsDead;
+            }
+            else
+            {
+                GameObject go;
+                if (!otherPlayers.TryGetValue(pair.Key, out go) || go == null) continue;
+                center = go.transform.position;
+                visible = !otherDead.Contains(pair.Key);
+            }
+
+            int n = pair.Value + 1;
+            List<GameObject> list;
+            if (!orbViews.TryGetValue(pair.Key, out list))
+            {
+                list = new List<GameObject>();
+                orbViews[pair.Key] = list;
+            }
+            while (list.Count < n) list.Add(CreateOrbPrimitive());
+            while (list.Count > n)
+            {
+                GameObject extra = list[list.Count - 1];
+                if (extra != null) Destroy(extra);
+                list.RemoveAt(list.Count - 1);
+            }
+            for (int i = 0; i < n; i++)
+            {
+                if (list[i] == null) continue;
+                if (list[i].activeSelf != visible) list[i].SetActive(visible);
+                if (!visible) continue;
+                float a = tickF * OrbStep + 2f * Mathf.PI * i / n;
+                list[i].transform.position = new Vector3(center.x + OrbOrbit * Mathf.Cos(a), center.y, center.z + OrbOrbit * Mathf.Sin(a));
+            }
+        }
+    }
+
+    private GameObject CreateOrbPrimitive()
+    {
+        if (sharedOrbMaterial == null) sharedOrbMaterial = CreateRawMaterial(new Color(0.3f, 1f, 1f, 1f));
+        GameObject go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        go.name = "GuardianOrb";
+        Collider col = go.GetComponent<Collider>();
+        if (col != null) Destroy(col);
+        go.transform.localScale = Vector3.one * 0.8f;
+        Renderer rend = go.GetComponent<Renderer>();
+        if (rend != null) rend.sharedMaterial = sharedOrbMaterial;
+        return go;
+    }
+
+    // ===== 보스 돌진 전조 바닥 경고 띠 =====
+    private ChargeWarningView CreateChargeWarning()
+    {
+        ChargeWarningView w = new ChargeWarningView();
+        w.root = new GameObject("BossChargeWarning");
+
+        GameObject bgObj = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        bgObj.name = "WarningBg";
+        Collider bgCol = bgObj.GetComponent<Collider>(); if (bgCol != null) Destroy(bgCol);
+        bgObj.transform.SetParent(w.root.transform, false);
+        bgObj.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+        w.bgMat = CreateRawMaterial(new Color(1f, 0.1f, 0.1f, 0.2f));
+        bgObj.GetComponent<Renderer>().sharedMaterial = w.bgMat;
+        w.bgTransform = bgObj.transform;
+
+        GameObject fillObj = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        fillObj.name = "WarningFill";
+        Collider fillCol = fillObj.GetComponent<Collider>(); if (fillCol != null) Destroy(fillCol);
+        fillObj.transform.SetParent(w.root.transform, false);
+        fillObj.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+        w.fillMat = CreateRawMaterial(new Color(1f, 0.2f, 0.05f, 0.55f));
+        fillObj.GetComponent<Renderer>().sharedMaterial = w.fillMat;
+        w.fillTransform = fillObj.transform;
+
+        GameObject borderObj = new GameObject("WarningBorder");
+        borderObj.transform.SetParent(w.root.transform, false);
+        LineRenderer lr = borderObj.AddComponent<LineRenderer>();
+        lr.useWorldSpace = false; lr.loop = true; lr.positionCount = 4; lr.widthMultiplier = 0.14f;
+        lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        lr.receiveShadows = false;
+        w.borderMat = CreateRawMaterial(new Color(1f, 0.15f, 0.15f, 0.85f));
+        lr.sharedMaterial = w.borderMat;
+        w.borderLine = lr;
+
+        w.root.SetActive(false);
+        return w;
+    }
+
+    private void UpdateBossChargeWarnings(uint lastServerTick, float lastSnapshotTime)
+    {
+        float sinceSnap = Mathf.Min(Time.time - lastSnapshotTime, cfg.fixedTickInterval * 2f);
+        float currentTickF = lastServerTick + sinceSnap / Mathf.Max(0.001f, cfg.fixedTickInterval);
+
+        foreach (MobView v in mobViews.Values)
+        {
+            bool show = v.kind == 3 && !v.dead && v.bossState == 1 && v.go != null;
+            if (!show)
+            {
+                if (v.chargeWarning != null && v.chargeWarning.root != null && v.chargeWarning.root.activeSelf)
+                    v.chargeWarning.root.SetActive(false);
+                continue;
+            }
+
+            Vector3 start = new Vector3(v.go.transform.position.x, 0f, v.go.transform.position.z);
+            Vector3 end = new Vector3(v.chargeTargetPos.x, 0f, v.chargeTargetPos.z);
+            Vector3 delta = end - start;
+            float dist = delta.magnitude;
+            if (dist < 0.05f)
+            {
+                if (v.chargeWarning != null && v.chargeWarning.root != null && v.chargeWarning.root.activeSelf)
+                    v.chargeWarning.root.SetActive(false);
+                continue;
+            }
+
+            if (v.chargeWarning == null) v.chargeWarning = CreateChargeWarning();
+            ChargeWarningView w = v.chargeWarning;
+            if (!w.root.activeSelf) w.root.SetActive(true);
+
+            w.root.transform.position = new Vector3(start.x, 0.07f, start.z);
+            w.root.transform.rotation = Quaternion.LookRotation(delta / dist, Vector3.up);
+
+            float remain = Mathf.Max(0f, (float)v.stateEndTick - currentTickF);
+            float progress = Mathf.Clamp01(1f - remain / Mathf.Max(1f, v.chargeTotalTicks));
+            float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * Mathf.Lerp(10f, 24f, progress));
+
+            float width = Mathf.Max(v.radius * 2f, 2f);
+            float halfW = width * 0.5f;
+
+            w.bgTransform.localPosition = new Vector3(0f, 0f, dist * 0.5f);
+            w.bgTransform.localScale = new Vector3(width, dist, 1f);
+
+            float fillLen = Mathf.Max(0.05f, dist * progress);
+            w.fillTransform.localPosition = new Vector3(0f, 0.005f, fillLen * 0.5f);
+            w.fillTransform.localScale = new Vector3(width * 0.92f, fillLen, 1f);
+
+            w.borderLine.SetPosition(0, new Vector3(-halfW, 0.01f, 0f));
+            w.borderLine.SetPosition(1, new Vector3(-halfW, 0.01f, dist));
+            w.borderLine.SetPosition(2, new Vector3(halfW, 0.01f, dist));
+            w.borderLine.SetPosition(3, new Vector3(halfW, 0.01f, 0f));
+
+            Color bgCol = new Color(1f, 0.08f, 0.08f, Mathf.Lerp(0.12f, 0.35f, progress) + 0.1f * pulse);
+            Color fillCol = new Color(1f, Mathf.Lerp(0.35f, 0.05f, progress), 0.05f, Mathf.Lerp(0.35f, 0.78f, progress));
+            Color borderCol = new Color(1f, Mathf.Lerp(0.35f, 0.1f, progress), 0.1f, Mathf.Lerp(0.55f, 1f, progress) * (0.75f + 0.25f * pulse));
+            w.bgMat.color = bgCol;
+            w.fillMat.color = fillCol;
+            w.borderMat.color = borderCol;
+            w.borderLine.startColor = borderCol;
+            w.borderLine.endColor = borderCol;
+        }
+    }
+
+    // ===== 사각 안전 구역 및 바닥 비주얼 =====
+    private void UpdateSafeBoundLine(float dt)
+    {
+        float k = 1f - Mathf.Exp(-10f * dt);
+        displayedSafeBoundX = Mathf.Lerp(displayedSafeBoundX, targetSafeBoundX, k);
+        displayedSafeBoundZ = Mathf.Lerp(displayedSafeBoundZ, targetSafeBoundZ, k);
+        SetRectLine(safeBoundLine, displayedSafeBoundX, displayedSafeBoundZ);
+        UpdateZoneVisuals(displayedSafeBoundX, displayedSafeBoundZ);
+    }
+
+    private LineRenderer CreateSquareLine(string objName, Color color, float width)
+    {
+        GameObject go = new GameObject(objName);
+        LineRenderer lr = go.AddComponent<LineRenderer>();
+        lr.loop = true; lr.positionCount = 4; lr.useWorldSpace = true; lr.widthMultiplier = width;
+        lr.sharedMaterial = CreateTrackedArenaMaterial(color);
+        lr.startColor = color; lr.endColor = color;
+        return lr;
+    }
+
+    private void SetRectLine(LineRenderer lr, float halfX, float halfZ)
+    {
+        if (lr == null) return;
+        float y = 0.08f;
+        lr.SetPosition(0, new Vector3(-halfX, y, -halfZ));
+        lr.SetPosition(1, new Vector3(-halfX, y, halfZ));
+        lr.SetPosition(2, new Vector3(halfX, y, halfZ));
+        lr.SetPosition(3, new Vector3(halfX, y, -halfZ));
+    }
+
+    private void CreateArenaVisuals()
+    {
+        DestroyArenaVisuals();
+        arenaVisualsRoot = new GameObject("ArenaVisuals");
+        if (cfg.createGuideFloor)
+        {
+            GameObject floor = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            floor.name = "GuideFloor";
+            Collider fc = floor.GetComponent<Collider>(); if (fc != null) Destroy(fc);
+            floor.transform.SetParent(arenaVisualsRoot.transform, false);
+            floor.transform.position = new Vector3(0f, -0.02f, 0f);
+            floor.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+            floor.transform.localScale = new Vector3(cfg.mapLimitX * 2f, cfg.mapLimitZ * 2f, 1f);
+            Material mat = CreateTrackedArenaMaterial(Color.white);
+            Texture2D gridTex = MakeGridTexture();
+            arenaOwnedTextures.Add(gridTex);
+            mat.mainTexture = gridTex;
+            mat.mainTextureScale = new Vector2(cfg.mapLimitX * 2f / 5f, cfg.mapLimitZ * 2f / 5f);
+            floor.GetComponent<Renderer>().sharedMaterial = mat;
+        }
+        for (int i = 0; i < 4; i++)
+        {
+            if (cfg.showZoneWalls) zoneWalls[i] = MakeBox("ZoneWall_" + i, cfg.zoneWallColor);
+            if (cfg.showOutsideTint) outsideTints[i] = MakeBox("OutsideTint_" + i, cfg.outsideTintColor);
+        }
+    }
+
+    private Texture2D MakeGridTexture()
+    {
+        int size = 64;
+        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                tex.SetPixel(x, y, (x < 2 || y < 2) ? cfg.guideLineColor : cfg.guideFloorColor);
+            }
+        }
+        tex.wrapMode = TextureWrapMode.Repeat;
+        tex.Apply();
+        return tex;
+    }
+
+    private GameObject MakeBox(string objName, Color color)
+    {
+        GameObject box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        box.name = objName;
+        Collider c = box.GetComponent<Collider>(); if (c != null) Destroy(c);
+        box.transform.SetParent(arenaVisualsRoot.transform, false);
+        box.GetComponent<Renderer>().sharedMaterial = CreateTrackedArenaMaterial(color);
+        return box;
+    }
+
+    private void UpdateZoneVisuals(float halfX, float halfZ)
+    {
+        float h = cfg.zoneWallHeight, th = 0.15f;
+        float outerX = Mathf.Max(0f, cfg.mapLimitX - halfX);
+        float outerZ = Mathf.Max(0f, cfg.mapLimitZ - halfZ);
+        SetBox(zoneWalls[0], new Vector3(0f, h * 0.5f, halfZ), new Vector3(halfX * 2f, h, th));
+        SetBox(zoneWalls[1], new Vector3(0f, h * 0.5f, -halfZ), new Vector3(halfX * 2f, h, th));
+        SetBox(zoneWalls[2], new Vector3(halfX, h * 0.5f, 0f), new Vector3(th, h, halfZ * 2f));
+        SetBox(zoneWalls[3], new Vector3(-halfX, h * 0.5f, 0f), new Vector3(th, h, halfZ * 2f));
+
+        float midX = halfX + outerX * 0.5f, midZ = halfZ + outerZ * 0.5f, flat = 0.04f;
+        SetBox(outsideTints[0], new Vector3(0f, flat, midZ), new Vector3(cfg.mapLimitX * 2f, flat, outerZ));
+        SetBox(outsideTints[1], new Vector3(0f, flat, -midZ), new Vector3(cfg.mapLimitX * 2f, flat, outerZ));
+        SetBox(outsideTints[2], new Vector3(midX, flat, 0f), new Vector3(outerX, flat, halfZ * 2f));
+        SetBox(outsideTints[3], new Vector3(-midX, flat, 0f), new Vector3(outerX, flat, halfZ * 2f));
+    }
+
+    private static void SetBox(GameObject box, Vector3 pos, Vector3 scale)
+    {
+        if (box == null) return;
+        bool visible = scale.x > 0.01f && scale.y > 0.001f && scale.z > 0.01f;
+        if (box.activeSelf != visible) box.SetActive(visible);
+        if (!visible) return;
+        box.transform.position = pos;
+        box.transform.localScale = scale;
+    }
+
+    private void DestroyArenaVisuals()
+    {
+        if (arenaVisualsRoot != null) Destroy(arenaVisualsRoot);
+        arenaVisualsRoot = null;
+        for (int i = 0; i < 4; i++) { zoneWalls[i] = null; outsideTints[i] = null; }
+    }
+
+    // ===== 조준선 / 체력바 / 플로팅 텍스트 =====
+    private LineRenderer CreateAimLine()
+    {
+        GameObject go = new GameObject("AimIndicator");
+        LineRenderer lr = go.AddComponent<LineRenderer>();
+        lr.positionCount = 2; lr.useWorldSpace = true; lr.widthMultiplier = 0.15f;
+        lr.sharedMaterial = CreateTrackedArenaMaterial(cfg.aimIndicatorColor);
+        lr.startColor = cfg.aimIndicatorColor; lr.endColor = cfg.aimIndicatorColor;
+        lr.enabled = false;
+        return lr;
+    }
+
+    private void UpdateAimIndicator(bool myIsDead, bool matchEnded)
+    {
+        if (aimLine == null) return;
+        VirtualJoystick aim = VirtualJoystick.AimStick;
+        bool show = aim != null && aim.IsPressed && aim.IsDragging && !myIsDead && !matchEnded && MyCharacter != null;
+        if (aimLine.enabled != show) aimLine.enabled = show;
+        if (!show) return;
+        Vector2 d = aim.AimDirection;
+        Vector3 start = MyCharacter.position; start.y = 0.15f;
+        aimLine.SetPosition(0, start);
+        aimLine.SetPosition(1, start + new Vector3(d.x, 0f, d.y) * cfg.aimIndicatorLength);
+    }
+
+    private void UpdateMyBar(bool hasSpawn, bool myIsDead, string nickname, int myLevel, float myHp, float myMaxHp)
+    {
+        if (myBar == null) return;
+        myBar.SetName(string.IsNullOrEmpty(nickname) ? "나" : nickname);
+        myBar.SetInfo(myLevel, myHp, myMaxHp, hasSpawn && !myIsDead);
+    }
+
+    private WorldHealthBar CreateWorldBar(Transform target, float height, float widthMeters, Color color)
+    {
+        GameObject prefab = ResolveHealthBarPrefab();
+        WorldHealthBar bar;
+        if (prefab != null)
+        {
+            GameObject g = Instantiate(prefab);
+            bar = g.GetComponent<WorldHealthBar>();
+            if (bar == null) bar = g.AddComponent<WorldHealthBar>();
+        }
+        else bar = WorldHealthBar.CreateDefault();
+        bar.Bind(target, height, widthMeters);
+        bar.SetColor(color);
+        return bar;
+    }
+
+    private static void DestroyBar(WorldHealthBar bar)
+    {
+        if (bar != null) Destroy(bar.gameObject);
+    }
+
+    private void SpawnFloating(Vector3 pos, string text, Color color)
+    {
+        if (!cfg.enableFloatingText || !IsReady) return;
+        FloatingText3D.Spawn(ResolveFloatingTextPrefab(), pos, text, color, cfg.floatingTextSize);
+    }
+
+    // ===== 엔티티 생성 내부 도우미 =====
+    private GameObject SpawnOtherPlayer(long playerId, Vector3 pos)
+    {
+        GameObject obj = CreatePlayerVisual(false);
+        obj.transform.position = pos;
+        obj.name = "OtherPlayer_" + playerId;
+        otherPlayers[playerId] = obj;
+        targetPositions[playerId] = pos;
+        otherVisuals[playerId] = AttachVisual(obj, true, false, false, 0f);
+        WorldHealthBar bar = CreateWorldBar(obj.transform, cfg.playerHealthBarOffset, cfg.playerBarWidth, cfg.enemyBarColor);
+        bar.SetName("플레이어 " + playerId);
+        otherBars[playerId] = bar;
+        Debug.Log("[상대 입장] 플레이어 " + playerId + " 캐릭터를 생성했습니다. 위치 = " + pos);
+        if (owner != null) owner.NotifyOtherPlayerEntered(playerId);
+        return obj;
+    }
+
+    private PlayerVisualController AttachVisual(GameObject go, bool isPlayer, bool isLocal, bool isBoss, float radius)
+    {
+        PlayerVisualController pv = go.GetComponent<PlayerVisualController>();
+        if (pv == null) pv = go.AddComponent<PlayerVisualController>();
+        pv.Init(isPlayer, isLocal, isBoss, radius);
+        pv.SetTuning(cfg.rotateLerpSpeed, cfg.modelYawOffset);
+        return pv;
+    }
+
+    private GameObject CreatePlayerVisual(bool isLocal)
+    {
+        GameObject specific = isLocal ? ResolveLocalPlayerPrefab() : ResolveRemotePlayerPrefab();
+        if (specific != null) return Instantiate(specific);
+        GameObject sharedPrefab = ResolvePlayerPrefab();
+        if (sharedPrefab != null)
+        {
+            GameObject shared = Instantiate(sharedPrefab);
+            if (cfg.tintSharedPlayerPrefab) TintRenderers(shared, isLocal ? cfg.localTintColor : cfg.remoteTintColor);
+            return shared;
+        }
+        Material mat;
+        GameObject fallback = CreatePrimitiveVisual(PrimitiveType.Cube, isLocal ? new Color(0.2f, 0.4f, 1f, 1f) : new Color(1f, 0.2f, 0.2f, 1f), Vector3.one, out mat);
+        if (mat != null) arenaOwnedMaterials.Add(mat);
+        return fallback;
+    }
+
+    private MobView CreateMobView(int kind, Vector3 pos, float serverRadius)
+    {
+        GameObject prefab = kind == 1 ? ResolveItemCapsulePrefab() : (kind == 2 ? ResolveMonsterPrefab() : ResolveBossPrefab());
+        GameObject go;
+        Color baseColor;
+        bool scaleToServer;
+        Material ownedMat = null;
+
+        if (prefab != null)
+        {
+            go = Instantiate(prefab, pos, Quaternion.identity);
+            scaleToServer = cfg.scalePrefabToServerRadius;
+            baseColor = Color.white;
+        }
+        else
+        {
+            scaleToServer = true;
+            if (kind == 1) { baseColor = new Color(0.2f, 0.9f, 1f, 1f); go = CreatePrimitiveVisual(PrimitiveType.Cube, baseColor, Vector3.one, out ownedMat); }
+            else if (kind == 2) { baseColor = new Color(1f, 0.6f, 0.1f, 1f); go = CreatePrimitiveVisual(PrimitiveType.Sphere, baseColor, Vector3.one, out ownedMat); }
+            else { baseColor = new Color(0.6f, 0.2f, 0.9f, 1f); go = CreatePrimitiveVisual(PrimitiveType.Cylinder, baseColor, Vector3.one, out ownedMat); }
+        }
+        go.transform.position = pos;
+        go.name = "Mob_kind" + kind;
+        Renderer rend = go.GetComponentInChildren<Renderer>();
+        if (prefab != null && rend != null) baseColor = GetRendColor(rend);
+        PlayerVisualController pv = AttachVisual(go, false, false, kind == 3, kind == 3 ? serverRadius : 0f);
+        return new MobView
+        {
+            go = go, rend = rend, baseColor = baseColor, target = pos, fusing = false,
+            kind = kind, radius = serverRadius, scaleToServer = scaleToServer, visual = pv, ownedMat = ownedMat
+        };
+    }
+
+    private bool IsBossProjectileOwner(long ownerId, out MobView bossView)
+    {
+        MobView mv;
+        if (mobViews.TryGetValue(ownerId, out mv) && mv != null && mv.kind == 3)
+        {
+            bossView = mv;
+            return true;
+        }
+        if (ownerId >= BossOwnerIdThreshold)
+        {
+            bossView = null;
+            foreach (MobView candidate in mobViews.Values)
+            {
+                if (candidate != null && candidate.kind == 3 && !candidate.dead && candidate.go != null)
+                {
+                    bossView = candidate;
+                    break;
+                }
+            }
+            return true;
+        }
+        bossView = null;
+        return false;
+    }
+
+    private GameObject CreateBossProjectileFallback(Vector3 pos, out Material coreMat, out Material auraMat)
+    {
+        GameObject root = CreatePrimitiveVisual(PrimitiveType.Sphere, new Color(1f, 0.15f, 0.45f, 1f), Vector3.one, out coreMat);
+        root.transform.position = pos;
+        GameObject aura = CreatePrimitiveVisual(PrimitiveType.Sphere, new Color(0.85f, 0.05f, 0.6f, 0.42f), Vector3.one * 1.45f, out auraMat);
+        aura.name = "Aura";
+        aura.transform.SetParent(root.transform, false);
+        aura.transform.localPosition = Vector3.zero;
+        return root;
+    }
+
+    // ===== 머티리얼 / 기본 도형 / 리소스 정리 도우미 =====
+    private Material CreateTrackedArenaMaterial(Color color)
+    {
+        Material mat = CreateRawMaterial(color);
+        arenaOwnedMaterials.Add(mat);
+        return mat;
+    }
+
+    private static Material CreateRawMaterial(Color color)
+    {
+        Shader sh = Shader.Find("Sprites/Default");
+        Material mat = sh != null ? new Material(sh) : new Material(Shader.Find("Standard"));
+        mat.color = color;
+        return mat;
+    }
+
+    private static GameObject CreatePrimitiveVisual(PrimitiveType type, Color color, Vector3 scale, out Material createdMat)
+    {
+        GameObject go = GameObject.CreatePrimitive(type);
+        Collider col = go.GetComponent<Collider>(); if (col != null) Destroy(col);
+        go.transform.localScale = scale;
+        createdMat = CreateRawMaterial(color);
+        Renderer rend = go.GetComponent<Renderer>();
+        if (rend != null) rend.sharedMaterial = createdMat;
+        return go;
+    }
+
+    private void DisposeOwnedAssets()
+    {
+        for (int i = 0; i < arenaOwnedMaterials.Count; i++)
+        {
+            if (arenaOwnedMaterials[i] != null) Destroy(arenaOwnedMaterials[i]);
+        }
+        arenaOwnedMaterials.Clear();
+
+        for (int i = 0; i < arenaOwnedTextures.Count; i++)
+        {
+            if (arenaOwnedTextures[i] != null) Destroy(arenaOwnedTextures[i]);
+        }
+        arenaOwnedTextures.Clear();
+    }
+
+    private static void TintRenderers(GameObject go, Color color)
+    {
+        Renderer[] rends = go.GetComponentsInChildren<Renderer>();
+        for (int i = 0; i < rends.Length; i++) SetRendColor(rends[i], color);
+    }
+
+    private static void SetRendColor(Renderer r, Color c)
+    {
+        if (r == null) return;
+        Material m = r.material;
+        if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c);
+        else if (m.HasProperty("_Color")) m.SetColor("_Color", c);
+    }
+
+    private static Color GetRendColor(Renderer r)
+    {
+        if (r == null) return Color.white;
+        Material m = r.sharedMaterial;
+        if (m == null) return Color.white;
+        if (m.HasProperty("_BaseColor")) return m.GetColor("_BaseColor");
+        if (m.HasProperty("_Color")) return m.GetColor("_Color");
+        return Color.white;
+    }
+
+    private static string MobName(int kind)
+    {
+        if (kind == 1) return "에너지 캡슐";
+        if (kind == 2) return "경비 드론";
+        return "아레나 워든";
+    }
+
+    // Unity Input System 과 레거시 입력 설정 모두에서 안전하게 Q/E 관전 전환 키를 감지합니다.
+    private static bool IsKeyPressedThisFrame(KeyCode key)
+    {
+#if ENABLE_INPUT_SYSTEM
+        UnityEngine.InputSystem.Keyboard kb = UnityEngine.InputSystem.Keyboard.current;
+        if (kb != null)
+        {
+            if (key == KeyCode.Q && kb.qKey.wasPressedThisFrame) return true;
+            if (key == KeyCode.E && kb.eKey.wasPressedThisFrame) return true;
+        }
+#endif
+#if ENABLE_LEGACY_INPUT_MANAGER
+        if (Input.GetKeyDown(key)) return true;
+#endif
+        return false;
+    }
+
+    // ===== 프리팹 오버라이드 해석기 (오버라이드 우선, 없으면 NetworkManager 설정 사용) =====
+    private GameObject ResolveLocalPlayerPrefab() { return localPlayerPrefabOverride != null ? localPlayerPrefabOverride : cfg.localPlayerPrefab; }
+    private GameObject ResolveRemotePlayerPrefab() { return remotePlayerPrefabOverride != null ? remotePlayerPrefabOverride : cfg.remotePlayerPrefab; }
+    private GameObject ResolvePlayerPrefab() { return playerPrefabOverride != null ? playerPrefabOverride : cfg.playerPrefab; }
+    private GameObject ResolveItemCapsulePrefab() { return itemCapsulePrefabOverride != null ? itemCapsulePrefabOverride : cfg.itemCapsulePrefab; }
+    private GameObject ResolveMonsterPrefab() { return monsterPrefabOverride != null ? monsterPrefabOverride : cfg.monsterPrefab; }
+    private GameObject ResolveBossPrefab() { return bossPrefabOverride != null ? bossPrefabOverride : cfg.bossPrefab; }
+    private GameObject ResolvePlayerProjectilePrefab() { return playerProjectilePrefabOverride != null ? playerProjectilePrefabOverride : cfg.playerProjectilePrefab; }
+    private GameObject ResolveEnemyProjectilePrefab() { return enemyProjectilePrefabOverride != null ? enemyProjectilePrefabOverride : cfg.enemyProjectilePrefab; }
+    private GameObject ResolveBossProjectilePrefab() { return bossProjectilePrefabOverride != null ? bossProjectilePrefabOverride : cfg.bossProjectilePrefab; }
+    private GameObject ResolveExpGemPrefab() { return expGemPrefabOverride != null ? expGemPrefabOverride : cfg.expGemPrefab; }
+    private GameObject ResolveHealthBarPrefab() { return healthBarPrefabOverride != null ? healthBarPrefabOverride : cfg.healthBarPrefab; }
+    private GameObject ResolveFloatingTextPrefab() { return floatingTextPrefabOverride != null ? floatingTextPrefabOverride : cfg.floatingTextPrefab; }
+}
