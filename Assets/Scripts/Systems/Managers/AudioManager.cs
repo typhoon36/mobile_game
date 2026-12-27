@@ -128,16 +128,37 @@ public class AudioManager : MonoBehaviour
     // ===== 볼륨 / 음소거 =====
     public void SetBgmVolume(float v)
     {
+        SetBgmVolume(v, true);
+    }
+
+    // saveImmediately 를 false 로 주면 드래그 중 디스크 I/O 없이 실시간 볼륨만 반영합니다. (종료 시 SaveSettings 호출)
+    public void SetBgmVolume(float v, bool saveImmediately)
+    {
         bgmVolume = Mathf.Clamp01(v);                     // 0~1 로 제한합니다.
-        PlayerPrefs.SetFloat(KeyBgm, bgmVolume);          // 저장합니다.
-        PlayerPrefs.Save();
+        PlayerPrefs.SetFloat(KeyBgm, bgmVolume);          // 메모리 캐시에 기록합니다.
+        if (saveImmediately) PlayerPrefs.Save();          // 즉시 저장 옵션일 때만 디스크에 씁니다.
         ApplyBgmVolume();                                 // 지금 재생 중인 BGM 에 바로 반영합니다.
     }
 
     public void SetSfxVolume(float v)
     {
+        SetSfxVolume(v, true);
+    }
+
+    // saveImmediately 를 false 로 주면 드래그 중 디스크 I/O 없이 실시간 볼륨만 반영합니다.
+    public void SetSfxVolume(float v, bool saveImmediately)
+    {
         sfxVolume = Mathf.Clamp01(v);
         PlayerPrefs.SetFloat(KeySfx, sfxVolume);
+        if (saveImmediately) PlayerPrefs.Save();
+    }
+
+    // 슬라이더 조작 종료나 설정 팝업 닫힘 시 PlayerPrefs 를 한 번에 디스크에 확정 저장합니다.
+    public void SaveSettings()
+    {
+        PlayerPrefs.SetFloat(KeyBgm, bgmVolume);
+        PlayerPrefs.SetFloat(KeySfx, sfxVolume);
+        PlayerPrefs.SetInt(KeyMute, muted ? 1 : 0);
         PlayerPrefs.Save();
     }
 
@@ -291,6 +312,12 @@ public class AudioManager : MonoBehaviour
     }
 
     // ===== 버튼 클릭음 자동 연결 =====
+    // 런타임에 동적으로 생성된 UI 버튼에도 클릭음을 다시 연결할 수 있도록 공개 메서드를 제공합니다.
+    public void RefreshButtonHooks()
+    {
+        HookButtons();
+    }
+
     private void HookButtons()
     {
         if (!autoHookButtons) return;

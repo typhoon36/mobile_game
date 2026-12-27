@@ -14,6 +14,10 @@ public class TitleUIManager : MonoBehaviour
     [SerializeField] private TextMeshProUGUI connectButtonLabel;      // 버튼 안의 글자입니다. (비워 두어도 됩니다)
     [SerializeField] private TextMeshProUGUI statusText;              // 접속 상태와 오류 안내 글자입니다.
 
+    [Header("사운드 설정 (선택)")]
+    [SerializeField] private Button settingsButton;                   // 우상단 [설정] 버튼입니다. (없어도 됩니다)
+    [SerializeField] private SettingsPopupUI settingsPopup;           // 공용 사운드 설정 팝업입니다. (없어도 됩니다)
+
     // ===== 설정 =====
     [Header("설정")]
     [SerializeField] private string gameTitle = "PROJECT ARENA ROGUE"; // 타이틀에 보여 줄 게임 이름입니다.
@@ -40,6 +44,15 @@ public class TitleUIManager : MonoBehaviour
         {
             connectButton.onClick.AddListener(OnConnectClicked); // 클릭하면 접속을 시작합니다.
         }
+        if (settingsButton != null)                            // 설정 버튼이 있다면
+        {
+            settingsButton.onClick.AddListener(OnSettingsClicked); // 클릭하면 사운드 설정 팝업을 엽니다.
+        }
+        if (settingsPopup != null)
+        {
+            settingsPopup.SetShowLeaveMatchButton(false);      // 타이틀에서는 [로비로 나가기] 버튼을 숨깁니다.
+            settingsPopup.Close();                             // 시작 시 팝업을 닫아 둡니다.
+        }
     }
 
     // ===== Start: 저장된 닉네임을 입력칸에 채웁니다 =====
@@ -55,6 +68,12 @@ public class TitleUIManager : MonoBehaviour
     // ===== Update: 매 프레임 상태 문구와 버튼 상태를 갱신합니다 =====
     private void Update()
     {
+        // PC 테스트 편의: ESC 키로 사운드 설정 팝업을 여닫습니다.
+        if (settingsPopup != null && IsEscapePressedThisFrame())
+        {
+            settingsPopup.Toggle();
+        }
+
         NetworkManager nm = NetworkManager.Instance;           // 네트워크 담당자입니다.
 
         // 네트워크 담당자가 없다면 (TitleScene 에 NetworkManager 를 두지 않은 경우)
@@ -132,6 +151,25 @@ public class TitleUIManager : MonoBehaviour
         }
         inputError = "";                                       // 통과했으니 오류를 지웁니다.
         nm.BeginTitleLogin(nick);                              // 닉네임을 저장하고 로그인을 시작합니다. (성공하면 LobbyScene 으로 자동 전환)
+    }
+
+    // ===== [설정] 버튼을 눌렀을 때 =====
+    private void OnSettingsClicked()
+    {
+        if (settingsPopup != null) settingsPopup.Toggle();
+    }
+
+    // Unity Input System 과 레거시 입력 설정 모두에서 안전하게 ESC 키를 감지합니다.
+    private static bool IsEscapePressedThisFrame()
+    {
+#if ENABLE_INPUT_SYSTEM
+        UnityEngine.InputSystem.Keyboard kb = UnityEngine.InputSystem.Keyboard.current;
+        if (kb != null && kb.escapeKey.wasPressedThisFrame) return true;
+#endif
+#if ENABLE_LEGACY_INPUT_MANAGER
+        if (Input.GetKeyDown(KeyCode.Escape)) return true;
+#endif
+        return false;
     }
 
     // ===== 공통 도우미들 =====
