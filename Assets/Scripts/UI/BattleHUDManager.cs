@@ -73,6 +73,11 @@ public class BattleHUDManager : MonoBehaviour
     [SerializeField] private RectTransform rankListContainer; // 순위표 줄들이 들어갈 부모입니다. (VerticalLayoutGroup 을 붙여 두세요)
     [SerializeField] private Button returnToLobbyButton;      // [로비로 돌아가기] 버튼입니다.
 
+    // ===== 인게임 사운드 설정 오버레이 (논스톱) =====
+    [Header("사운드 설정 팝업 (논스톱 오버레이)")]
+    [SerializeField] private Button settingsButton;           // 우상단 [설정] 버튼입니다. (없어도 됩니다)
+    [SerializeField] private SettingsPopupUI settingsPopup;   // 공용 사운드 설정 팝업입니다. (없어도 됩니다)
+
     // ===== 카드 정보표 (GDD v1.0 기준. 인덱스 0 = C01 ... 9 = C10) =====
     private static readonly string[] CardNames =
     {
@@ -129,6 +134,12 @@ public class BattleHUDManager : MonoBehaviour
         }
         if (spectatePrevButton != null) spectatePrevButton.onClick.AddListener(OnSpectatePrevClicked); // [17단계] 이전 관전 버튼을 연결합니다.
         if (spectateNextButton != null) spectateNextButton.onClick.AddListener(OnSpectateNextClicked); // [17단계] 다음 관전 버튼을 연결합니다.
+        if (settingsButton != null) settingsButton.onClick.AddListener(OnSettingsClicked);             // 인게임 설정 버튼을 연결합니다.
+        if (settingsPopup != null)
+        {
+            settingsPopup.SetShowLeaveMatchButton(true);      // 인게임에서는 [로비로 나가기] 버튼을 함께 보여 줍니다.
+            settingsPopup.Close();                            // 시작 시 팝업을 닫아 둡니다.
+        }
         if (levelUpPanel != null) levelUpPanel.SetActive(false);   // 레벨업 팝업은 처음에 숨깁니다.
         if (matchEndPanel != null) matchEndPanel.SetActive(false); // 결과 팝업도 처음에 숨깁니다.
         if (deathBanner != null) deathBanner.SetActive(false);     // 사망 배너도 처음에 숨깁니다.
@@ -162,6 +173,15 @@ public class BattleHUDManager : MonoBehaviour
     // ===== Update: 매 프레임 HUD 를 갱신합니다 =====
     private void Update()
     {
+        // PC 테스트 편의: ESC 키로 논스톱 사운드 설정 팝업을 여닫습니다. (매치 종료 결과창이 열려 있으면 제외)
+        if (settingsPopup != null && IsEscapePressedThisFrame())
+        {
+            if (nm == null || !nm.IsMatchEnded)
+            {
+                settingsPopup.Toggle();
+            }
+        }
+
         EnsureSubscribed();                  // 아직 구독 전이라면 다시 시도합니다.
         if (nm == null) return;              // 네트워크 담당자가 없으면 아무것도 못 합니다.
 
@@ -219,7 +239,8 @@ public class BattleHUDManager : MonoBehaviour
 
         if (joystickRoot != null)                                          // [17단계] 조이스틱 부모가 연결되어 있다면
         {
-            bool showStick = !nm.IsMatchEnded;                             // 매치가 끝나면 조이스틱을 숨깁니다.
+            bool settingsOpen = settingsPopup != null && settingsPopup.IsOpen; // 사운드 설정 팝업이 열려 있는지 확인합니다.
+            bool showStick = !nm.IsMatchEnded && !settingsOpen;            // 매치가 끝났거나 설정 팝업이 열려 있으면 조이스틱 간섭을 막습니다.
             if (joystickRoot.activeSelf != showStick) joystickRoot.SetActive(showStick); // 바뀔 때만 켜고 끕니다.
         }
     }
@@ -409,6 +430,7 @@ public class BattleHUDManager : MonoBehaviour
     private void HandleMatchEnded(MatchEnd end)
     {
         HideLevelUp();                                   // 열려 있던 카드 팝업은 닫습니다.
+        if (settingsPopup != null) settingsPopup.Close(); // 열려 있던 설정 팝업도 닫아 결과창을 가리지 않게 합니다.
         ShowMatchEnd(end);                               // 결과 팝업을 보여 줍니다.
     }
 
@@ -474,6 +496,25 @@ public class BattleHUDManager : MonoBehaviour
     {
         if (returnToLobbyButton != null) returnToLobbyButton.interactable = false; // 연타를 막습니다.
         if (nm != null) nm.ReturnToLobby();               // 자동 재접속을 막고 연결을 닫은 뒤 로비 씬으로 이동합니다.
+    }
+
+    // 우상단 [설정] 버튼을 눌렀을 때 호출됩니다. (Time.timeScale 은 절대 멈추지 않습니다)
+    private void OnSettingsClicked()
+    {
+        if (settingsPopup != null) settingsPopup.Toggle();
+    }
+
+    // Unity Input System 과 레거시 입력 설정 모두에서 안전하게 ESC 키를 감지합니다.
+    private static bool IsEscapePressedThisFrame()
+    {
+#if ENABLE_INPUT_SYSTEM
+        UnityEngine.InputSystem.Keyboard kb = UnityEngine.InputSystem.Keyboard.current;
+        if (kb != null && kb.escapeKey.wasPressedThisFrame) return true;
+#endif
+#if ENABLE_LEGACY_INPUT_MANAGER
+        if (Input.GetKeyDown(KeyCode.Escape)) return true;
+#endif
+        return false;
     }
 
     // ===== 공통 도우미 =====

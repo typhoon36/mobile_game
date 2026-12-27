@@ -19,6 +19,11 @@ public class LobbyUIManager : MonoBehaviour
     [SerializeField] private TextMeshProUGUI elapsedText;             // 매칭 경과 시간 글자입니다. (00:00)
     [SerializeField] private Button cancelButton;              // [매칭 취소] 버튼입니다.
 
+    [Header("사운드 설정 / 3D 배경 연동 (선택)")]
+    [SerializeField] private Button settingsButton;            // 우상단 [설정] 버튼입니다. (없어도 됩니다)
+    [SerializeField] private SettingsPopupUI settingsPopup;    // 공용 사운드 설정 팝업입니다. (없어도 됩니다)
+    [SerializeField] private BackdropCameraController backdropCamera; // 매칭 대기 중 포커스 연출을 연동할 3D 배경 카메라입니다. (없어도 됩니다)
+
     [Header("색상")]
     [SerializeField] private Color normalColor = new Color(0.85f, 0.92f, 1f, 1f); // 일반 안내 색입니다.
     [SerializeField] private Color errorColor = new Color(1f, 0.4f, 0.4f, 1f);    // 오류 안내 색입니다.
@@ -32,12 +37,28 @@ public class LobbyUIManager : MonoBehaviour
     {
         if (startButton != null) startButton.onClick.AddListener(OnStartClicked);   // 시작 버튼을 연결합니다.
         if (cancelButton != null) cancelButton.onClick.AddListener(OnCancelClicked); // 취소 버튼을 연결합니다.
+        if (settingsButton != null) settingsButton.onClick.AddListener(OnSettingsClicked); // 설정 버튼을 연결합니다.
         if (matchingOverlay != null) matchingOverlay.SetActive(false);              // 오버레이는 처음에 숨깁니다.
+        if (settingsPopup != null)
+        {
+            settingsPopup.SetShowLeaveMatchButton(false);                           // 로비에서는 [로비로 나가기] 버튼을 숨깁니다.
+            settingsPopup.Close();                                                  // 시작 시 설정 팝업을 닫아 둡니다.
+        }
+        if (backdropCamera == null)
+        {
+            backdropCamera = FindAnyObjectByType<BackdropCameraController>();     // 비어 있으면 씬에서 배경 카메라를 자동 탐색합니다.
+        }
     }
 
     // ===== Update: 매 프레임 화면을 갱신합니다 =====
     private void Update()
     {
+        // PC 테스트 편의: ESC 키로 사운드 설정 팝업을 여닫습니다.
+        if (settingsPopup != null && IsEscapePressedThisFrame())
+        {
+            settingsPopup.Toggle();
+        }
+
         NetworkManager nm = NetworkManager.Instance;          // 네트워크 담당자입니다.
 
         // 네트워크 담당자가 없다면 (로비 씬을 단독으로 열었는데 NetworkManager 가 없는 경우)
@@ -62,6 +83,7 @@ public class LobbyUIManager : MonoBehaviour
             wasMatchmaking = mm;                               // 현재 상태를 기억합니다.
             if (mm) matchmakingStartTime = Time.unscaledTime;  // 매칭이 시작되었다면 시작 시각을 기록합니다.
             if (matchingOverlay != null) matchingOverlay.SetActive(mm); // 매칭 중일 때만 오버레이를 보여 줍니다.
+            if (backdropCamera != null) backdropCamera.SetFocusBoost(mm); // 매칭 중에는 3D 배경 카메라 포커스 연출을 켭니다.
         }
 
         // 시작 버튼: 로그인되었고 매칭 중이 아닐 때만 누를 수 있습니다.
@@ -123,6 +145,25 @@ public class LobbyUIManager : MonoBehaviour
     {
         NetworkManager nm = NetworkManager.Instance;           // 네트워크 담당자입니다.
         if (nm != null) nm.CancelMatchmaking();                // 매칭을 취소하고 서버 연결을 닫습니다.
+    }
+
+    // ===== [설정] 버튼 =====
+    private void OnSettingsClicked()
+    {
+        if (settingsPopup != null) settingsPopup.Toggle();     // 사운드 설정 팝업을 열거나 닫습니다.
+    }
+
+    // Unity Input System 과 레거시 입력 설정 모두에서 안전하게 ESC 키를 감지합니다.
+    private static bool IsEscapePressedThisFrame()
+    {
+#if ENABLE_INPUT_SYSTEM
+        UnityEngine.InputSystem.Keyboard kb = UnityEngine.InputSystem.Keyboard.current;
+        if (kb != null && kb.escapeKey.wasPressedThisFrame) return true;
+#endif
+#if ENABLE_LEGACY_INPUT_MANAGER
+        if (Input.GetKeyDown(KeyCode.Escape)) return true;
+#endif
+        return false;
     }
 
     // ===== 글자를 넣는 도우미들 =====

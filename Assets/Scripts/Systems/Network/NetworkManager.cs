@@ -550,7 +550,7 @@ public class NetworkManager : MonoBehaviour
             if (!matchCancelRequested && SceneManager.GetActiveScene().name != gameSceneName)
             {
                 isWaitingInLobby = false;
-                SceneManager.LoadScene(gameSceneName);
+                LoadSceneWithFade(gameSceneName);
             }
         }
         if (reconnectRequested && !isReconnecting && !isQuitting) // 재접속 요청이 들어왔다면
@@ -751,7 +751,7 @@ public class NetworkManager : MonoBehaviour
     {
         SetNickname(nickname);                        // 닉네임을 기기에 저장합니다.
         if (isTitleLogging) return;                   // 이미 로그인 시도 중이면 중복 시작하지 않습니다.
-        if (IsLoggedIn) { SceneManager.LoadScene(lobbySceneName); return; } // 이미 로그인되어 있다면 바로 로비로 갑니다.
+        if (IsLoggedIn) { LoadSceneWithFade(lobbySceneName); return; } // 이미 로그인되어 있다면 바로 로비로 갑니다.
         StartCoroutine(TitleLoginRoutine());
     }
 
@@ -818,7 +818,7 @@ public class NetworkManager : MonoBehaviour
         ResetPredictionState(); // 예측 상태와 HUD 값을 처음으로 되돌립니다.
         matchEnded = false;
         if (oldSocket != null) { try { await oldSocket.Close(); } catch (Exception) { } } // 정상 종료 코드로 연결을 닫습니다.
-        if (!isQuitting) SceneManager.LoadScene(lobbySceneName); // 로비 씬으로 전환합니다.
+        if (!isQuitting) LoadSceneWithFade(lobbySceneName); // 로비 씬으로 부드럽게 페이드 전환합니다.
         isReturningToLobby = false;
     }
 
@@ -828,8 +828,15 @@ public class NetworkManager : MonoBehaviour
         bool ok = false;
         yield return LoginWithRetry(result => ok = result);
         isTitleLogging = false;
-        if (ok && !isQuitting) SceneManager.LoadScene(lobbySceneName);
+        if (ok && !isQuitting) LoadSceneWithFade(lobbySceneName);
         else if (!ok) { loginFailedFinal = true; OnConnectionFailed?.Invoke(); }
+    }
+
+    // SceneTransitionManager 를 통해 부드러운 페이드 인/아웃으로 씬을 전환합니다. (비상 시 기본 LoadScene 폴백)
+    private void LoadSceneWithFade(string sceneName)
+    {
+        if (string.IsNullOrEmpty(sceneName)) return;
+        SceneTransitionManager.TransitionTo(sceneName);
     }
 
     private IEnumerator LoginOnlyRoutine()
