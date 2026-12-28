@@ -118,6 +118,15 @@ public class PlayerVisualController : MonoBehaviour
         UpdateRing();                            // 링을 즉시 맞춥니다.
     }
 
+    // [21단계] 재접속·부활·강제 스냅(Hard Snap) 직후 호출해 순간이동 구간이 달리기·회전으로 오인되지 않게 기준 좌표를 즉시 리셋합니다.
+    public void NotifyTeleport(Vector3 newWorldPos)
+    {
+        lastPos = newWorldPos;                   // 스냅된 새 좌표를 직전 위치 기준으로 즉시 갱신합니다.
+        hasLastPos = true;                       // 다음 LateUpdate 에서 delta 가 0 으로 계산되게 합니다.
+        speed = 0f;                              // 이전 이동 관성 속도를 0 으로 초기화합니다.
+        UpdateRing();                            // 발밑 링도 스냅된 위치로 즉시 맞춥니다.
+    }
+
     // ===== 매 프레임 (NetworkManager 가 위치를 옮긴 "뒤"에 실행됩니다) =====
     private void LateUpdate()
     {

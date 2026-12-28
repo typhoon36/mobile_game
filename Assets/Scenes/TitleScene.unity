@@ -2214,6 +2214,7 @@ MonoBehaviour:
   httpBaseUrl: https://localhost
   wsUrl: ws://localhost/ws
   allowSelfSignedInEditor: 1
+  allowSelfSignedForLocalhost: 1
   moveSpeed: 5
   mapLimitX: 50
   mapLimitZ: 25
@@ -2222,6 +2223,7 @@ MonoBehaviour:
   reconcileTolerance: 0.05
   hardSnapDistance: 3
   offsetDecay: 12
+  postSnapGraceSeconds: 0.5
   attackSendInterval: 0.1
   aimIndicatorLength: 8
   aimIndicatorColor: {r: 1, g: 1, b: 0.3, a: 0.85}
@@ -2250,6 +2252,15 @@ MonoBehaviour:
   projectileLerpSpeed: 30
   rotateLerpSpeed: 12
   modelYawOffset: 0
+  interpolationBackTicks: 2
+  maxExtrapolationTicks: 1.5
+  maxClockDesyncTicks: 6
+  clockDriftCorrectionRate: 4
+  remoteHardSnapDistance: 4
+  projectileHardSnapDistance: 8
+  remoteSoftSnapEpsilon: 0.02
+  remoteSoftCorrectionSpeed: 14
+  snapshotBufferCapacity: 16
   healthBarPrefab: {fileID: 3639879442998053036, guid: 08770238c3165a9499c73285ac05ea23, type: 3}
   playerHealthBarOffset: 2
   monsterHealthBarOffset: 4
@@ -3853,6 +3864,26 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1257849744}
     m_Modifications:
+    - target: {fileID: 1816363449691793076, guid: 7c38b3c3a3734db41bae6132c827b8b7, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 0.7071068
+      objectReference: {fileID: 0}
+    - target: {fileID: 1816363449691793076, guid: 7c38b3c3a3734db41bae6132c827b8b7, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1816363449691793076, guid: 7c38b3c3a3734db41bae6132c827b8b7, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0.7071068
+      objectReference: {fileID: 0}
+    - target: {fileID: 1816363449691793076, guid: 7c38b3c3a3734db41bae6132c827b8b7, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1816363449691793076, guid: 7c38b3c3a3734db41bae6132c827b8b7, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 7003012886431913540, guid: 7c38b3c3a3734db41bae6132c827b8b7, type: 3}
       propertyPath: m_LocalScale.x
       value: 1.08

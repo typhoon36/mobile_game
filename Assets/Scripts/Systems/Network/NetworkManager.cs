@@ -55,8 +55,9 @@ public class NetworkManager : MonoBehaviour
 
     [Header("서버 재조정 설정")]
     [SerializeField] private float reconcileTolerance = 0.05f; // 같은 번호 기준 오차가 이 값(m) 이하면 일치로 봅니다.
-    [SerializeField] private float hardSnapDistance = 3f;      // 오차가 이 값(m)을 넘으면 즉시 서버 위치로 이동합니다.
-    [SerializeField] private float offsetDecay = 12f;          // 재조정으로 생긴 화면 어긋남이 줄어드는 속도입니다.
+    [SerializeField] private float hardSnapDistance = 3f;      // 오차가 이 값(m) 이상이면 즉시 서버 위치로 강제 스냅(Hard Snap)합니다.
+    [SerializeField] private float offsetDecay = 12f;          // 임계값 미만 오차(Soft Correction)로 생긴 화면 어긋남이 줄어드는 속도입니다.
+    [SerializeField] private float postSnapGraceSeconds = 0.5f; // 재접속·부활 강제 스냅 직후 지연 패킷 오차를 안정화하는 유예 시간(초)입니다.
 
     [Header("공격 입력")]
     [SerializeField] private float attackSendInterval = 0.1f; // 공격 버튼을 누르고 있을 때 패킷을 보내는 간격(초)입니다.
@@ -108,6 +109,17 @@ public class NetworkManager : MonoBehaviour
     [SerializeField] private float projectileLerpSpeed = 30f;
     [SerializeField] private float rotateLerpSpeed = 12f;
     [SerializeField] private float modelYawOffset = 0f;
+
+    [Header("스냅샷 보간 및 오차 보정 (21단계, ArenaManager 전달용)")]
+    [SerializeField] private float interpolationBackTicks = 2.0f;     // 최신 server_tick 대비 보간 지연 틱 (2틱 = 100ms)
+    [SerializeField] private float maxExtrapolationTicks = 1.5f;      // 패킷 지연 시 허용하는 최대 외삽 틱 (1.5틱 = 75ms)
+    [SerializeField] private float maxClockDesyncTicks = 6.0f;        // 보간 시계가 이 값(6틱 = 300ms) 이상 벌어지면 즉시 재동기화합니다.
+    [SerializeField] private float clockDriftCorrectionRate = 4.0f;   // 미세 지터·시계 편차를 부드럽게 흡수하는 속도 보정 계수입니다.
+    [SerializeField] private float remoteHardSnapDistance = 4.0f;     // 원격 플레이어·몬스터·보스 강제 스냅 임계값(m)입니다.
+    [SerializeField] private float projectileHardSnapDistance = 8.0f; // 고속 투사체 강제 스냅 임계값(m)입니다.
+    [SerializeField] private float remoteSoftSnapEpsilon = 0.02f;     // 미세 오차 무시 임계값(m)입니다.
+    [SerializeField] private float remoteSoftCorrectionSpeed = 14.0f; // 원격 엔티티 부드러운 보정 감쇠 속도입니다.
+    [SerializeField] private int snapshotBufferCapacity = 16;         // 엔티티별 링 버퍼 크기입니다. (16칸 = 0.8초)
 
     [Header("월드 체력바 (ArenaManager 전달용)")]
     [SerializeField] private GameObject healthBarPrefab;
@@ -267,6 +279,7 @@ public class NetworkManager : MonoBehaviour
     // ===== 20Hz 클라이언트 예측 및 서버 재조정 상태 =====
     private bool hasSpawn = false;
     private bool needSnapToServer = true;
+    private float postSnapGraceUntil = 0f;
     private Vector3 predictedPos = Vector3.zero;
     private Vector3 prevPredictedPos = Vector3.zero;
     private Vector3 visualOffset = Vector3.zero;
@@ -458,6 +471,15 @@ public class NetworkManager : MonoBehaviour
             projectileLerpSpeed = projectileLerpSpeed,
             rotateLerpSpeed = rotateLerpSpeed,
             modelYawOffset = modelYawOffset,
+            interpolationBackTicks = interpolationBackTicks,
+            maxExtrapolationTicks = maxExtrapolationTicks,
+            maxClockDesyncTicks = maxClockDesyncTicks,
+            clockDriftCorrectionRate = clockDriftCorrectionRate,
+            remoteHardSnapDistance = remoteHardSnapDistance,
+            projectileHardSnapDistance = projectileHardSnapDistance,
+            remoteSoftSnapEpsilon = remoteSoftSnapEpsilon,
+            remoteSoftCorrectionSpeed = remoteSoftCorrectionSpeed,
+            snapshotBufferCapacity = snapshotBufferCapacity,
             healthBarPrefab = healthBarPrefab,
             playerHealthBarOffset = playerHealthBarOffset,
             monsterHealthBarOffset = monsterHealthBarOffset,
@@ -667,7 +689,7 @@ public class NetworkManager : MonoBehaviour
     // ===== 예측 상태 초기화 =====
     private void ResetPredictionState()
     {
-        needSnapToServer = true; hasSpawn = false;
+        needSnapToServer = true; hasSpawn = false; postSnapGraceUntil = 0f;
         history.Clear(); nextSeq = 1; lastSentDir = Vector2.zero;
         facingDir = new Vector2(0f, 1f); tickAccumulator = 0f; visualOffset = Vector3.zero;
         currentMult = 1f; myIsDead = false; hasPrevMyState = false;
@@ -1009,6 +1031,7 @@ public class NetworkManager : MonoBehaviour
         if (correction.Position == null) return;
         Vector3 correctedPos = new Vector3(correction.Position.X, correction.Position.Y, correction.Position.Z);
         predictedPos = correctedPos; prevPredictedPos = correctedPos; visualOffset = Vector3.zero; history.Clear();
+        if (arena != null) arena.SnapMyTransform(correctedPos);
         Debug.LogWarning("[안티치트] 서버에 의해 위치가 보정되었습니다 -> " + correctedPos);
         OnPositionCorrected?.Invoke(correctedPos);
     }
@@ -1041,6 +1064,8 @@ public class NetworkManager : MonoBehaviour
         phase = snapshot.Phase;
         matchTime = snapshot.MatchTime;
         AudioManager.Phase(phase);
+
+        arena.BeginSnapshot(snapshot.ServerTick);
 
         float sbX = snapshot.SafeBoundX > 0f ? snapshot.SafeBoundX : snapshot.SafeBound;
         float sbZ = snapshot.SafeBoundZ > 0f ? snapshot.SafeBoundZ : snapshot.SafeBound;
@@ -1075,68 +1100,131 @@ public class NetworkManager : MonoBehaviour
 
                 if (justRespawned)
                 {
-                    // 부활 시 낡은 입력 기록과 보간 잔상을 지우고 새 스폰 위치로 깔끔하게 스냅합니다.
+                    // 부활 시 낡은 입력 기록과 보간 잔상을 지우고 새 스폰 위치로 즉시 강제 스냅(Hard Snap)합니다.
                     needSnapToServer = true;
                 }
                 ReconcileWithServer(pos, p.LastProcessedSeq);
                 continue;
             }
 
-            arena.SyncRemotePlayer(p, pos);
+            arena.SyncRemotePlayer(p, pos, snapshot.ServerTick);
         }
 
         arena.FinishPlayersSync();
         arena.SyncMobs(snapshot.Mobs, snapshot.ServerTick, myIsDead);
-        arena.SyncProjectiles(snapshot.Projectiles, MyPlayerId);
+        arena.SyncProjectiles(snapshot.Projectiles, MyPlayerId, snapshot.ServerTick);
         arena.SyncMeteors(snapshot.Meteors, snapshot.ServerTick);
+        arena.EndSnapshot();
     }
 
-    // ===== 서버 재조정 (20Hz 예측 보정 로직 100% 보존) =====
+    // ===== 서버 재조정 (20Hz 예측 보정 + 재접속/부활 Hard Snap vs Soft Correction 분리) =====
     private void ReconcileWithServer(Vector3 serverPos, uint lastProcessedSeq)
     {
         if (needSnapToServer)
         {
-            predictedPos = serverPos; prevPredictedPos = serverPos; visualOffset = Vector3.zero;
-            history.Clear(); tickAccumulator = 0f; needSnapToServer = false; hasSpawn = true;
-            Debug.Log("[서버 위치 동기화] 서버가 정해 준 내 위치 = " + serverPos);
+            // [강제 스냅 (Hard Snap)] 최초 스폰·재접속·Phase 1 부활 직후에는 오차 보간 없이 서버 좌표로 즉시 동기화합니다.
+            predictedPos = serverPos;
+            prevPredictedPos = serverPos;
+            visualOffset = Vector3.zero;
+            history.Clear();
+            tickAccumulator = 0f;
+            needSnapToServer = false;
+            hasSpawn = true;
+            postSnapGraceUntil = Time.time + postSnapGraceSeconds;
+            if (arena != null) arena.SnapMyTransform(serverPos);
+            Debug.Log("[서버 위치 강제 스냅] 서버가 정해 준 내 위치 = " + serverPos);
             return;
         }
+
         Vector3 serverFlat = new Vector3(serverPos.x, predictedPos.y, serverPos.z);
+        bool inPostSnapGrace = Time.time < postSnapGraceUntil;
+
         if (lastProcessedSeq == 0)
         {
-            if (history.Count == 0 && FlatDistance(serverFlat, predictedPos) > reconcileTolerance)
-                ApplyReconciledPosition(serverFlat, FlatDistance(serverFlat, predictedPos));
+            if (history.Count == 0)
+            {
+                float idleError = FlatDistance(serverFlat, predictedPos);
+                if (idleError > reconcileTolerance)
+                {
+                    // 재접속 직후 서버가 processedSeq = 0 을 보내는 구간: 임계값 기준으로 Hard Snap / Soft Correction 을 분기합니다.
+                    ApplyReconciledPosition(serverFlat, idleError, false);
+                }
+            }
             return;
         }
+
         int idx = -1;
         for (int i = 0; i < history.Count; i++) { if (history[i].seq == lastProcessedSeq) { idx = i; break; } }
         if (idx < 0)
         {
-            if (history.Count > 0 && (int)(lastProcessedSeq - history[0].seq) < 0) return;
-            if (FlatDistance(serverFlat, predictedPos) > hardSnapDistance) { ApplyReconciledPosition(serverFlat, FlatDistance(serverFlat, predictedPos)); history.Clear(); }
+            float driftError = FlatDistance(serverFlat, predictedPos);
+            if (history.Count > 0 && (int)(lastProcessedSeq - history[0].seq) < 0)
+            {
+                // 재접속·부활 직후 유예 구간에서 구 시퀀스와 함께 큰 위치 오차가 들어오면 즉시 강제 스냅으로 복구합니다.
+                if (inPostSnapGrace && driftError >= hardSnapDistance)
+                {
+                    ApplyReconciledPosition(serverFlat, driftError, true);
+                    history.Clear();
+                }
+                return;
+            }
+            if (driftError >= hardSnapDistance)
+            {
+                ApplyReconciledPosition(serverFlat, driftError, true);
+                history.Clear();
+            }
+            else if (inPostSnapGrace && history.Count == 0 && driftError > reconcileTolerance)
+            {
+                ApplyReconciledPosition(serverFlat, driftError, false);
+            }
             return;
         }
+
         if (idx > 0) history.RemoveRange(0, idx);
         InputRecord acked = history[0];
         float error = FlatDistance(serverFlat, acked.endPos);
         if (error <= reconcileTolerance) return;
+
         acked.endPos = serverFlat;
         Vector3 replayPos = serverFlat;
         for (int i = 1; i < history.Count; i++) { replayPos = StepPosition(replayPos, history[i].dir, history[i].mult); history[i].endPos = replayPos; }
-        ApplyReconciledPosition(replayPos, error);
-        Debug.LogWarning("[재조정] 같은 번호(" + lastProcessedSeq + ") 위치 오차 " + error.ToString("F3") + "m -> 서버 기준으로 다시 맞춥니다.");
+        ApplyReconciledPosition(replayPos, error, false);
+        Debug.LogWarning("[재조정] 같은 번호(" + lastProcessedSeq + ") 위치 오차 " + error.ToString("F3") + "m -> " + (error >= hardSnapDistance ? "강제 스냅" : "부드러운 보정"));
     }
 
-    private void ApplyReconciledPosition(Vector3 newPos, float error)
+    // 오차 임계값(hardSnapDistance)에 따라 강제 스냅(Hard Snap)과 부드러운 보정(Soft Correction)을 명확히 분리합니다.
+    private void ApplyReconciledPosition(Vector3 newPos, float error, bool forceHardSnap)
     {
         Vector3 oldPos = predictedPos;
         predictedPos = new Vector3(newPos.x, oldPos.y, newPos.z);
         Vector3 delta = predictedPos - oldPos;
-        if (error > hardSnapDistance) { visualOffset = Vector3.zero; prevPredictedPos = predictedPos; }
-        else { prevPredictedPos += delta; visualOffset -= delta; }
+
+        if (forceHardSnap || error >= hardSnapDistance)
+        {
+            // [강제 스냅 (Hard Snap)] 화면 오프셋을 즉시 제거하고 Transform 및 시각 컨트롤러 기준 좌표를 스냅합니다.
+            visualOffset = Vector3.zero;
+            prevPredictedPos = predictedPos;
+            if (arena != null) arena.SnapMyTransform(predictedPos);
+            return;
+        }
+
+        // [부드러운 보정 (Soft Correction)] 논리 좌표는 서버에 맞추되 화면 어긋남(visualOffset)만 지수 감쇠로 부드럽게 흡수합니다.
+        prevPredictedPos += delta;
+        visualOffset -= delta;
+        if (FlatDistance(visualOffset, Vector3.zero) >= hardSnapDistance)
+        {
+            visualOffset = Vector3.zero;
+            prevPredictedPos = predictedPos;
+            if (arena != null) arena.SnapMyTransform(predictedPos);
+        }
     }
 
-    private static float FlatDistance(Vector3 a, Vector3 b) { return new Vector2(a.x - b.x, a.z - b.z).magnitude; }
+    private static float FlatDistance(Vector3 a, Vector3 b)
+    {
+        float dx = a.x - b.x;
+        float dz = a.z - b.z;
+        return Mathf.Sqrt(dx * dx + dz * dz);
+    }
 
     private async void SendBytes(byte[] data)
     {
