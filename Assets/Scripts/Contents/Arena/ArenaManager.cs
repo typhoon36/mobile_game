@@ -40,6 +40,17 @@ public sealed class ArenaVisualConfig
     public float rotateLerpSpeed = 12f;
     public float modelYawOffset = 0f;
 
+    // ===== [21단계] 서버 틱 스냅샷 보간 및 오차 보정 설정 =====
+    public float interpolationBackTicks = 2.0f;       // 최신 server_tick 대비 보간 지연 틱 (2틱 = 100ms)
+    public float maxExtrapolationTicks = 1.5f;        // 패킷 지연 시 허용하는 최대 외삽 틱 (1.5틱 = 75ms)
+    public float maxClockDesyncTicks = 6.0f;          // 보간 시계가 이 값(6틱 = 300ms) 이상 벌어지면 즉시 재동기화합니다.
+    public float clockDriftCorrectionRate = 4.0f;     // 미세 지터·시계 편차를 부드럽게 흡수하는 속도 보정 계수입니다.
+    public float remoteHardSnapDistance = 4.0f;       // 원격 플레이어·몬스터·보스 강제 스냅(Hard Snap) 오차 임계값(m)입니다.
+    public float projectileHardSnapDistance = 8.0f;   // 고속 투사체 강제 스냅(Hard Snap) 오차 임계값(m)입니다.
+    public float remoteSoftSnapEpsilon = 0.02f;       // 이 거리(m) 이하의 미세 오차는 추가 오프셋 없이 보간 좌표에 바로 맞춥니다.
+    public float remoteSoftCorrectionSpeed = 14.0f;   // 임계값 미만 오차를 부드럽게 흡수(Soft Correction)하는 지수 감쇠 속도입니다.
+    public int snapshotBufferCapacity = 16;           // 엔티티별 링 버퍼 크기입니다. (16칸 = 20Hz 기준 0.8초)
+
     public GameObject healthBarPrefab;
     public float playerHealthBarOffset = 1.8f;
     public float monsterHealthBarOffset = 1.6f;
@@ -124,13 +135,48 @@ public class ArenaManager : MonoBehaviour
         public uint explodeTick;
     }
 
+    // ===== [21단계] 원격 엔티티 공용 스냅샷 보간 및 오차 보정 상태 (GC 최소화용 1회 할당) =====
+    private sealed class RemoteInterpState
+    {
+        public readonly EntitySnapshotBuffer buffer;
+        public Vector3 correctionOffset;
+        public Vector3 lastEvaluatedPos;
+        public bool hasLastEvaluatedPos;
+        public bool wasExtrapolating;
+        public bool pendingHardSnap;
+
+        public RemoteInterpState(int capacity)
+        {
+            buffer = new EntitySnapshotBuffer(capacity);
+        }
+
+        public void HardReset(uint tick, Vector3 pos)
+        {
+            buffer.ResetTo(tick, pos);
+            correctionOffset = Vector3.zero;
+            lastEvaluatedPos = pos;
+            hasLastEvaluatedPos = true;
+            wasExtrapolating = false;
+            pendingHardSnap = false;
+        }
+
+        public void ClearForReconnect()
+        {
+            buffer.Clear();
+            correctionOffset = Vector3.zero;
+            hasLastEvaluatedPos = false;
+            wasExtrapolating = false;
+            pendingHardSnap = true;
+        }
+    }
+
     // ===== 몬스터 화면 정보 =====
     private sealed class MobView
     {
         public GameObject go;
         public Renderer rend;
         public Color baseColor;
-        public Vector3 target;
+        public RemoteInterpState interp;
         public bool fusing;
         public int kind;
         public float radius;
@@ -152,7 +198,7 @@ public class ArenaManager : MonoBehaviour
     private sealed class ProjView
     {
         public GameObject go;
-        public Vector3 target;
+        public RemoteInterpState interp;
         public bool scaleToServer;
         public Material ownedMat;     // 기본 도형 폴백 시 생성한 코어 머티리얼입니다.
         public Material ownedAuraMat; // 보스 투사체 폴백 시 생성한 오라 머티리얼입니다.
@@ -186,9 +232,17 @@ public class ArenaManager : MonoBehaviour
     private readonly Dictionary<long, GameObject> otherPlayers = new Dictionary<long, GameObject>();
     private readonly Dictionary<long, PlayerVisualController> otherVisuals = new Dictionary<long, PlayerVisualController>();
     private readonly HashSet<long> otherDead = new HashSet<long>();
-    private readonly Dictionary<long, Vector3> targetPositions = new Dictionary<long, Vector3>();
+    private readonly Dictionary<long, RemoteInterpState> otherInterps = new Dictionary<long, RemoteInterpState>();
     private readonly Dictionary<long, WorldHealthBar> otherBars = new Dictionary<long, WorldHealthBar>();
     private readonly Dictionary<long, float> otherHp = new Dictionary<long, float>();
+
+    // ===== [21단계] 전역 서버 틱 보간 시계 상태 =====
+    private bool hasInterpClock = false;
+    private uint latestClockServerTick = 0;
+    private float lastClockSnapshotTime = 0f;
+    private double renderTick = 0.0;
+    private bool clockResyncedThisFrame = false;
+    private bool forceSnapAllRemoteOnNextSnapshot = false;
 
     private readonly Dictionary<long, MobView> mobViews = new Dictionary<long, MobView>();
     private readonly Dictionary<long, float> mobHp = new Dictionary<long, float>();
@@ -274,8 +328,15 @@ public class ArenaManager : MonoBehaviour
         otherPlayers.Clear();
         otherVisuals.Clear();
         otherDead.Clear();
-        targetPositions.Clear();
+        otherInterps.Clear();
         otherHp.Clear();
+
+        hasInterpClock = false;
+        latestClockServerTick = 0;
+        lastClockSnapshotTime = 0f;
+        renderTick = 0.0;
+        clockResyncedThisFrame = false;
+        forceSnapAllRemoteOnNextSnapshot = false;
 
         foreach (KeyValuePair<long, WorldHealthBar> pair in otherBars) DestroyBar(pair.Value);
         otherBars.Clear();
@@ -351,7 +412,7 @@ public class ArenaManager : MonoBehaviour
         }
     }
 
-    // ===== 재접속/매치 리셋 시 이전 잔여 추적 데이터와 보석을 초기화합니다 =====
+    // ===== 재접속/매치 리셋 시 이전 잔여 추적 데이터·보간 시계·버퍼와 보석을 초기화합니다 =====
     public void ResetMatchVisuals()
     {
         hasPrevMy = false;
@@ -363,13 +424,92 @@ public class ArenaManager : MonoBehaviour
         spectateTargetId = 0;
         cameraFocusInit = false;
         if (myVisual != null) myVisual.SetDead(false);
+        ResetInterpolationState();
         ClearGemViews();
+    }
+
+    // [21단계] 재접속 직후 과거 스냅샷 궤적이 섞이지 않도록 보간 시계와 모든 원격 엔티티 버퍼를 리셋합니다.
+    public void ResetInterpolationState()
+    {
+        hasInterpClock = false;
+        latestClockServerTick = 0;
+        lastClockSnapshotTime = 0f;
+        renderTick = 0.0;
+        clockResyncedThisFrame = false;
+        forceSnapAllRemoteOnNextSnapshot = true;
+
+        foreach (KeyValuePair<long, RemoteInterpState> pair in otherInterps)
+        {
+            if (pair.Value != null) pair.Value.ClearForReconnect();
+        }
+        foreach (KeyValuePair<long, MobView> pair in mobViews)
+        {
+            if (pair.Value != null && pair.Value.interp != null) pair.Value.interp.ClearForReconnect();
+        }
+        foreach (KeyValuePair<long, ProjView> pair in projViews)
+        {
+            if (pair.Value != null && pair.Value.interp != null) pair.Value.interp.ClearForReconnect();
+        }
+    }
+
+    // [21단계] RoomSnapshot 수신 시작 시 전역 서버 틱 보간 시계를 갱신합니다.
+    public void BeginSnapshot(uint serverTick)
+    {
+        double backTicks = Mathf.Max(0f, cfg.interpolationBackTicks);
+        double targetRenderTick = serverTick > backTicks ? (double)serverTick - backTicks : 0.0;
+
+        if (!hasInterpClock)
+        {
+            hasInterpClock = true;
+            latestClockServerTick = serverTick;
+            lastClockSnapshotTime = Time.time;
+            renderTick = targetRenderTick;
+            clockResyncedThisFrame = true;
+            return;
+        }
+
+        int tickDelta = unchecked((int)(serverTick - latestClockServerTick));
+        if (tickDelta < 0)
+        {
+            // 방 틱이 역전된 경우(재접속·새 매치 전환 등): 보간 시계를 재초기화하고 이번 스냅샷을 강제 스냅합니다.
+            latestClockServerTick = serverTick;
+            lastClockSnapshotTime = Time.time;
+            renderTick = targetRenderTick;
+            clockResyncedThisFrame = true;
+            forceSnapAllRemoteOnNextSnapshot = true;
+            return;
+        }
+
+        latestClockServerTick = serverTick;
+        lastClockSnapshotTime = Time.time;
+
+        double desync = targetRenderTick - renderTick;
+        double maxDesync = Mathf.Max(1f, cfg.maxClockDesyncTicks);
+        if (desync > maxDesync || desync < -maxDesync)
+        {
+            // 긴 정지·네트워크 단절 복구로 시계가 크게 이탈한 경우 목표 렌더 틱으로 즉시 재동기화합니다.
+            renderTick = targetRenderTick;
+            clockResyncedThisFrame = true;
+        }
+    }
+
+    // [21단계] RoomSnapshot 처리 완료 시 재접속 1회성 강제 스냅 플래그를 해제합니다.
+    public void EndSnapshot()
+    {
+        forceSnapAllRemoteOnNextSnapshot = false;
     }
 
     // ===== 내 캐릭터 비주얼 명령 =====
     public void SyncMyTransform(Vector3 worldPos)
     {
         if (MyCharacter != null) MyCharacter.position = worldPos;
+    }
+
+    // [21단계] 내 캐릭터 강제 스냅(재접속·부활·임계값 초과 재조정) 시 Transform 과 시각 컨트롤러 기준점을 즉시 동기화합니다.
+    public void SnapMyTransform(Vector3 worldPos)
+    {
+        if (MyCharacter != null) MyCharacter.position = worldPos;
+        if (myVisual != null) myVisual.NotifyTeleport(worldPos);
     }
 
     public void NotifyLocalAttack(Vector2 aimDir)
@@ -388,7 +528,9 @@ public class ArenaManager : MonoBehaviour
     public void TickVisuals(float dt, uint lastServerTick, float lastSnapshotTime, bool hasSpawn, bool myIsDead, bool matchEnded, string nickname, int myLevel, float myHp, float myMaxHp)
     {
         if (!IsReady) return;
+        AdvanceInterpolationClock(dt);
         SmoothMoveOthers(dt);
+        clockResyncedThisFrame = false;
         UpdateMobBlink();
         UpdateBossChargeWarnings(lastServerTick, lastSnapshotTime);
         UpdateOrbs(lastServerTick, lastSnapshotTime, myIsDead);
@@ -495,16 +637,32 @@ public class ArenaManager : MonoBehaviour
         prevMyDead = p.IsDead;
     }
 
-    public void SyncRemotePlayer(PlayerState p, Vector3 pos)
+    public void SyncRemotePlayer(PlayerState p, Vector3 pos, uint serverTick)
     {
         snapOtherIds.Add(p.PlayerId);
         GameObject existing;
         bool found = otherPlayers.TryGetValue(p.PlayerId, out existing) && existing != null;
+        bool wasDead = otherDead.Contains(p.PlayerId);
+        bool justRespawned = found && wasDead && !p.IsDead;
+
         if (!found) existing = SpawnOtherPlayer(p.PlayerId, pos);
-        else targetPositions[p.PlayerId] = pos;
+
+        RemoteInterpState interp;
+        if (!otherInterps.TryGetValue(p.PlayerId, out interp) || interp == null)
+        {
+            interp = new RemoteInterpState(cfg.snapshotBufferCapacity);
+            otherInterps[p.PlayerId] = interp;
+        }
+
+        PlayerVisualController ov;
+        otherVisuals.TryGetValue(p.PlayerId, out ov);
+
+        // 신규 생성, 부활 직후, 재접속 첫 스냅샷이면 강제 스냅(Hard Snap)으로 버퍼와 좌표를 즉시 동기화합니다.
+        bool forceSnap = !found || justRespawned || forceSnapAllRemoteOnNextSnapshot;
+        PushEntitySample(interp, existing.transform, ov, serverTick, pos, forceSnap, cfg.remoteHardSnapDistance);
 
         float prevHp;
-        if (found && otherHp.TryGetValue(p.PlayerId, out prevHp) && prevHp > 0f)
+        if (found && otherHp.TryGetValue(p.PlayerId, out prevHp) && prevHp > 0f && !wasDead)
         {
             Vector3 head = pos + Vector3.up * cfg.floatingTextHeight;
             if (p.Hp < prevHp - 0.01f)
@@ -523,8 +681,11 @@ public class ArenaManager : MonoBehaviour
         if (p.IsDead) otherDead.Add(p.PlayerId);
         else otherDead.Remove(p.PlayerId);
 
-        PlayerVisualController ov;
-        if (otherVisuals.TryGetValue(p.PlayerId, out ov) && ov != null) ov.SetDead(p.IsDead);
+        if (ov != null)
+        {
+            ov.SetDead(p.IsDead);
+            if (justRespawned) ov.NotifyTeleport(pos);
+        }
 
         WorldHealthBar otherBar;
         if (otherBars.TryGetValue(p.PlayerId, out otherBar) && otherBar != null)
@@ -570,7 +731,7 @@ public class ArenaManager : MonoBehaviour
         otherPlayers.Remove(playerId);
         otherVisuals.Remove(playerId);
         otherDead.Remove(playerId);
-        targetPositions.Remove(playerId);
+        otherInterps.Remove(playerId);
         otherHp.Remove(playerId);
 
         WorldHealthBar bar;
@@ -656,7 +817,8 @@ public class ArenaManager : MonoBehaviour
             Vector3 pos = new Vector3(ms.Position.X, y, ms.Position.Z);
 
             MobView v;
-            if (!mobViews.TryGetValue(ms.MobId, out v) || v.go == null)
+            bool isNewMob = !mobViews.TryGetValue(ms.MobId, out v) || v.go == null;
+            if (isNewMob)
             {
                 v = CreateMobView(ms.Kind, pos, ms.Radius);
                 float barHeight = ms.Kind == 3 ? cfg.bossHealthBarOffset : cfg.monsterHealthBarOffset;
@@ -757,16 +919,15 @@ public class ArenaManager : MonoBehaviour
                 }
             }
 
-            v.target = pos;
+            bool justRespawned = !isNewMob && ms.IsAlive && v.dead;
             v.fusing = ms.IsFusing;
             if (v.scaleToServer) v.go.transform.localScale = ms.Kind == 3 ? new Vector3(diameter, 1f, diameter) : Vector3.one * diameter;
             if (v.bar != null) v.bar.SetInfo(0, ms.Hp, ms.MaxHp, ms.IsAlive);
 
-            if (ms.IsAlive && v.dead)
+            if (justRespawned)
             {
                 v.dead = false;
                 v.deadDestroyTime = 0f;
-                v.go.transform.position = pos;
                 if (v.visual != null) v.visual.SetDead(false);
             }
             else if (!ms.IsAlive && !v.dead)
@@ -782,6 +943,10 @@ public class ArenaManager : MonoBehaviour
                     AudioManager.SfxAt(SfxType.Explosion, pos);
                 }
             }
+
+            // 몬스터·보스 스냅샷 샘플 기록 (신규 스폰, 리스폰, 재접속 첫 스냅샷이면 강제 스냅)
+            bool forceSnapMob = isNewMob || justRespawned || forceSnapAllRemoteOnNextSnapshot;
+            PushEntitySample(v.interp, v.go.transform, v.visual, serverTick, pos, forceSnapMob, cfg.remoteHardSnapDistance);
         }
 
         reusableRemoveIds.Clear();
@@ -814,7 +979,7 @@ public class ArenaManager : MonoBehaviour
     }
 
     // ===== 투사체 동기화 =====
-    public void SyncProjectiles(IList<ProjectileState> list, long myPlayerId)
+    public void SyncProjectiles(IList<ProjectileState> list, long myPlayerId, uint serverTick)
     {
         snapSeenIds.Clear();
         bool bossAimedThisTick = false;
@@ -830,7 +995,8 @@ public class ArenaManager : MonoBehaviour
             Vector3 pos = new Vector3(ps.Position.X, 0.5f, ps.Position.Z);
 
             ProjView v;
-            if (!projViews.TryGetValue(ps.ProjectileId, out v) || v.go == null)
+            bool isNewProj = !projViews.TryGetValue(ps.ProjectileId, out v) || v.go == null;
+            if (isNewProj)
             {
                 MobView bossView;
                 bool isBossProj = IsBossProjectileOwner(ps.OwnerId, out bossView);
@@ -898,10 +1064,18 @@ public class ArenaManager : MonoBehaviour
                     }
                 }
 
-                v = new ProjView { go = go, target = pos, scaleToServer = scaleToServer, ownedMat = ownedMat, ownedAuraMat = ownedAuraMat };
+                v = new ProjView
+                {
+                    go = go,
+                    interp = new RemoteInterpState(cfg.snapshotBufferCapacity),
+                    scaleToServer = scaleToServer,
+                    ownedMat = ownedMat,
+                    ownedAuraMat = ownedAuraMat
+                };
                 projViews[ps.ProjectileId] = v;
             }
-            v.target = pos;
+
+            PushEntitySample(v.interp, v.go.transform, null, serverTick, pos, isNewProj || forceSnapAllRemoteOnNextSnapshot, cfg.projectileHardSnapDistance);
             if (v.scaleToServer) v.go.transform.localScale = Vector3.one * (Mathf.Max(ps.Radius, 0.1f) * 2f);
         }
 
@@ -1029,42 +1203,167 @@ public class ArenaManager : MonoBehaviour
         else if (IsKeyPressedThisFrame(KeyCode.E)) SpectateNext();
     }
 
-    // ===== 매 프레임 화면 보간 / 이펙트 도우미 =====
-    private void SmoothMoveOthers(float dt)
+    // ===== [21단계] 서버 틱 보간 시계 전진 및 원격 엔티티 정밀 보간 / 오차 보정 (GC 0) =====
+    private void AdvanceInterpolationClock(float dt)
     {
-        float tPlayer = 1f - Mathf.Exp(-cfg.otherPlayerLerpSpeed * dt);
-        foreach (KeyValuePair<long, GameObject> pair in otherPlayers)
+        if (!hasInterpClock || dt <= 0f) return;
+
+        double tickInterval = Mathf.Max(0.001f, cfg.fixedTickInterval);
+        double backTicks = Mathf.Max(0f, cfg.interpolationBackTicks);
+        double maxExtrap = Mathf.Max(0f, cfg.maxExtrapolationTicks);
+
+        // 마지막 스냅샷 도착 이후 경과 시간으로 현재 서버 틱을 추정하고, 보간 지연(backTicks)만큼 뒤처진 목표 렌더 틱을 계산합니다.
+        double elapsedSinceSnap = Mathf.Clamp((Time.time - lastClockSnapshotTime) / (float)tickInterval, 0f, (float)(maxExtrap + 2.0));
+        double targetRenderTick = (double)latestClockServerTick + elapsedSinceSnap - backTicks;
+        if (targetRenderTick < 0.0) targetRenderTick = 0.0;
+
+        // 미세 지터·시계 편차는 단조 증가(0.85x ~ 1.25x) 속도 보정으로 부드럽게 흡수해 역행이나 튐을 방지합니다.
+        double drift = targetRenderTick - renderTick;
+        double rateAdjust = drift * (double)cfg.clockDriftCorrectionRate * 0.1;
+        if (rateAdjust < -0.15) rateAdjust = -0.15;
+        else if (rateAdjust > 0.25) rateAdjust = 0.25;
+
+        double step = (dt / tickInterval) * (1.0 + rateAdjust);
+        if (step > 0.0) renderTick += step;
+
+        // 패킷이 오래 끊겨도 최신 스냅샷 기준 최대 외삽 상한을 넘겨 무한히 앞서가지 않도록 제한합니다.
+        double maxAllowedRenderTick = (double)latestClockServerTick + maxExtrap;
+        if (renderTick > maxAllowedRenderTick) renderTick = maxAllowedRenderTick;
+    }
+
+    // 스냅샷 수신 시 샘플을 버퍼에 기록하며, 부활·재접속·임계값 초과 점프가 감지되면 즉시 강제 스냅(Hard Snap)합니다.
+    private static void PushEntitySample(RemoteInterpState state, Transform tr, PlayerVisualController visual, uint serverTick, Vector3 pos, bool forceHardSnap, float hardSnapDistance)
+    {
+        if (state == null) return;
+
+        if (forceHardSnap || state.pendingHardSnap || !state.buffer.HasSamples)
         {
-            if (pair.Value == null) continue;
-            Vector3 target;
-            if (targetPositions.TryGetValue(pair.Key, out target))
-            {
-                pair.Value.transform.position = Vector3.Lerp(pair.Value.transform.position, target, tPlayer);
-            }
+            state.HardReset(serverTick, pos);
+            if (tr != null) tr.position = pos;
+            if (visual != null) visual.NotifyTeleport(pos);
+            return;
         }
 
+        // 직전 서버 샘플과 새 샘플 사이의 단발 이동 거리가 임계값 이상이면 순간이동/부활/장기 이탈로 보고 강제 스냅합니다.
+        if (FlatDistance(state.buffer.LatestPos, pos) >= hardSnapDistance)
+        {
+            state.HardReset(serverTick, pos);
+            if (tr != null) tr.position = pos;
+            if (visual != null) visual.NotifyTeleport(pos);
+            return;
+        }
+
+        state.buffer.Push(serverTick, pos);
+    }
+
+    private void SmoothMoveOthers(float dt)
+    {
+        if (!hasInterpClock) return;
+
+        // 1. 원격 플레이어 정밀 보간 및 오차 보정
+        foreach (KeyValuePair<long, GameObject> pair in otherPlayers)
+        {
+            GameObject go = pair.Value;
+            if (go == null) continue;
+            RemoteInterpState state;
+            if (!otherInterps.TryGetValue(pair.Key, out state) || state == null) continue;
+            PlayerVisualController ov;
+            otherVisuals.TryGetValue(pair.Key, out ov);
+            EvaluateAndApplyPosition(state, go.transform, ov, dt, cfg.remoteHardSnapDistance, 18f, false);
+        }
+
+        // 2. 몬스터 / 보스 정밀 보간 및 오차 보정
         foreach (KeyValuePair<long, MobView> pair in mobViews)
         {
             MobView v = pair.Value;
-            if (v.go == null || !v.go.activeSelf || v.dead) continue;
-            float speed = (v.kind == 3 && v.bossState == 2) ? cfg.bossChargeLerpSpeed : cfg.mobLerpSpeed;
-            float tMob = 1f - Mathf.Exp(-speed * dt);
-            v.go.transform.position = Vector3.Lerp(v.go.transform.position, v.target, tMob);
+            if (v.go == null || !v.go.activeSelf || v.dead || v.interp == null) continue;
+            float maxSpeed = (v.kind == 3 && v.bossState == 2) ? 28f : 18f;
+            EvaluateAndApplyPosition(v.interp, v.go.transform, v.visual, dt, cfg.remoteHardSnapDistance, maxSpeed, false);
         }
 
-        float tProj = 1f - Mathf.Exp(-cfg.projectileLerpSpeed * dt);
+        // 3. 투사체 정밀 보간 및 비행 방향 회전
         foreach (KeyValuePair<long, ProjView> pair in projViews)
         {
             ProjView v = pair.Value;
-            if (v.go == null) continue;
-            Vector3 cur = v.go.transform.position;
-            Vector3 toTarget = v.target - cur;
-            if (toTarget.x * toTarget.x + toTarget.z * toTarget.z > 0.0004f)
-            {
-                RotateToward(v.go.transform, toTarget, dt * 3f);
-            }
-            v.go.transform.position = Vector3.Lerp(cur, v.target, tProj);
+            if (v.go == null || v.interp == null) continue;
+            EvaluateAndApplyPosition(v.interp, v.go.transform, null, dt, cfg.projectileHardSnapDistance, 45f, true);
         }
+    }
+
+    // 스냅샷 버퍼에서 현재 renderTick 좌표를 계산하고, 임계값에 따라 강제 스냅(Hard Snap) vs 부드러운 보정(Soft Correction)을 분리 적용합니다.
+    private void EvaluateAndApplyPosition(RemoteInterpState state, Transform tr, PlayerVisualController visual, float dt, float hardSnapDistance, float maxExpectedSpeed, bool rotateByVelocity)
+    {
+        Vector3 evaluatedPos;
+        bool isExtrapolating;
+        if (!state.buffer.Evaluate(renderTick, cfg.maxExtrapolationTicks, out evaluatedPos, out isExtrapolating)) return;
+
+        Vector3 curPos = tr.position;
+        float directError = FlatDistance(curPos, evaluatedPos);
+
+        // [강제 스냅 (Hard Snap)] 현재 화면 위치와 목표 보간 좌표의 오차가 임계값 이상이면 즉시 이동합니다.
+        if (directError >= hardSnapDistance)
+        {
+            state.correctionOffset = Vector3.zero;
+            tr.position = evaluatedPos;
+            if (visual != null) visual.NotifyTeleport(evaluatedPos);
+            state.lastEvaluatedPos = evaluatedPos;
+            state.hasLastEvaluatedPos = true;
+            state.wasExtrapolating = isExtrapolating;
+            return;
+        }
+
+        // [불연속 구간 감지] 외삽 복귀, 시계 재동기화, 또는 정상 속도를 벗어난 궤적 단차가 생기면 부드러운 보정(Soft Correction)으로 흡수합니다.
+        bool exitedExtrapolation = state.wasExtrapolating && !isExtrapolating;
+        bool unexpectedJump = state.hasLastEvaluatedPos && FlatDistance(state.lastEvaluatedPos, evaluatedPos) > (maxExpectedSpeed * dt + 0.35f);
+        if (exitedExtrapolation || clockResyncedThisFrame || unexpectedJump)
+        {
+            Vector3 diff = curPos - evaluatedPos;
+            diff.y = 0f;
+            float err = diff.magnitude;
+            if (err >= hardSnapDistance)
+            {
+                state.correctionOffset = Vector3.zero;
+                tr.position = evaluatedPos;
+                if (visual != null) visual.NotifyTeleport(evaluatedPos);
+                state.lastEvaluatedPos = evaluatedPos;
+                state.hasLastEvaluatedPos = true;
+                state.wasExtrapolating = isExtrapolating;
+                return;
+            }
+            if (err > cfg.remoteSoftSnapEpsilon)
+            {
+                state.correctionOffset = diff;
+            }
+        }
+
+        // 누적된 오차 오프셋이 있다면 지수 감쇠로 부드럽게 0 으로 수렴시킵니다.
+        if (state.correctionOffset.sqrMagnitude > 0.000001f)
+        {
+            state.correctionOffset *= Mathf.Exp(-cfg.remoteSoftCorrectionSpeed * dt);
+            if (state.correctionOffset.sqrMagnitude < 0.000001f) state.correctionOffset = Vector3.zero;
+        }
+
+        Vector3 finalPos = evaluatedPos + state.correctionOffset;
+        if (rotateByVelocity)
+        {
+            Vector3 moveDelta = finalPos - curPos;
+            if (moveDelta.x * moveDelta.x + moveDelta.z * moveDelta.z > 0.00001f)
+            {
+                RotateToward(tr, moveDelta, dt * 3f);
+            }
+        }
+
+        tr.position = finalPos;
+        state.lastEvaluatedPos = evaluatedPos;
+        state.hasLastEvaluatedPos = true;
+        state.wasExtrapolating = isExtrapolating;
+    }
+
+    private static float FlatDistance(Vector3 a, Vector3 b)
+    {
+        float dx = a.x - b.x;
+        float dz = a.z - b.z;
+        return Mathf.Sqrt(dx * dx + dz * dz);
     }
 
     private void RotateToward(Transform t, Vector3 flatDir, float dt)
@@ -1457,7 +1756,10 @@ public class ArenaManager : MonoBehaviour
         obj.transform.position = pos;
         obj.name = "OtherPlayer_" + playerId;
         otherPlayers[playerId] = obj;
-        targetPositions[playerId] = pos;
+        RemoteInterpState interp = new RemoteInterpState(cfg.snapshotBufferCapacity);
+        interp.HardReset(latestClockServerTick, pos);
+        if (!hasInterpClock) interp.pendingHardSnap = true;
+        otherInterps[playerId] = interp;
         otherVisuals[playerId] = AttachVisual(obj, true, false, false, 0f);
         WorldHealthBar bar = CreateWorldBar(obj.transform, cfg.playerHealthBarOffset, cfg.playerBarWidth, cfg.enemyBarColor);
         bar.SetName("플레이어 " + playerId);
@@ -1519,9 +1821,12 @@ public class ArenaManager : MonoBehaviour
         Renderer rend = go.GetComponentInChildren<Renderer>();
         if (prefab != null && rend != null) baseColor = GetRendColor(rend);
         PlayerVisualController pv = AttachVisual(go, false, false, kind == 3, kind == 3 ? serverRadius : 0f);
+        RemoteInterpState interp = new RemoteInterpState(cfg.snapshotBufferCapacity);
+        interp.HardReset(latestClockServerTick, pos);
+        if (!hasInterpClock) interp.pendingHardSnap = true;
         return new MobView
         {
-            go = go, rend = rend, baseColor = baseColor, target = pos, fusing = false,
+            go = go, rend = rend, baseColor = baseColor, interp = interp, fusing = false,
             kind = kind, radius = serverRadius, scaleToServer = scaleToServer, visual = pv, ownedMat = ownedMat
         };
     }
