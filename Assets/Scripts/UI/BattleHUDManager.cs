@@ -78,6 +78,10 @@ public class BattleHUDManager : MonoBehaviour
     [SerializeField] private Button settingsButton;           // 우상단 [설정] 버튼입니다. (없어도 됩니다)
     [SerializeField] private SettingsPopupUI settingsPopup;   // 공용 사운드 설정 팝업입니다. (없어도 됩니다)
 
+    // ===== [22단계] 자기장 피격·저체력 경고 비네트 오버레이 =====
+    [Header("피격 및 위험 경고 비네트 (비워 두면 자동 생성)")]
+    [SerializeField] private WarningVignetteController warningVignette; // 화면 테두리 경고 비네트 컨트롤러입니다.
+
     // ===== 카드 정보표 (GDD v1.0 기준. 인덱스 0 = C01 ... 9 = C10) =====
     private static readonly string[] CardNames =
     {
@@ -143,6 +147,11 @@ public class BattleHUDManager : MonoBehaviour
         if (levelUpPanel != null) levelUpPanel.SetActive(false);   // 레벨업 팝업은 처음에 숨깁니다.
         if (matchEndPanel != null) matchEndPanel.SetActive(false); // 결과 팝업도 처음에 숨깁니다.
         if (deathBanner != null) deathBanner.SetActive(false);     // 사망 배너도 처음에 숨깁니다.
+
+        // [22단계] 경고 비네트 컨트롤러가 Inspector 에 미연결이면 자동 탐색 또는 부착하여 즉시 동작하게 합니다.
+        if (warningVignette == null) warningVignette = GetComponentInChildren<WarningVignetteController>(true);
+        if (warningVignette == null) warningVignette = gameObject.AddComponent<WarningVignetteController>();
+        warningVignette.EnsureInitialized();
     }
 
     // ===== OnEnable / OnDisable / OnDestroy: 이벤트 구독과 해제 =====
@@ -158,6 +167,7 @@ public class BattleHUDManager : MonoBehaviour
         if (nm == null) return;                         // 아직 없다면 나중에 다시 시도합니다.
         nm.OnLevelUpChoices += HandleLevelUpChoices;    // 레벨업 카드 선택지 이벤트를 구독합니다.
         nm.OnMatchEnded += HandleMatchEnded;            // 매치 종료 이벤트를 구독합니다.
+        nm.OnMyDamaged += HandleMyDamaged;              // [22단계] 피격 이벤트를 구독해 경고 비네트 플래시에 연동합니다.
         subscribed = true;                              // 구독 완료 표시를 켭니다.
     }
 
@@ -167,7 +177,14 @@ public class BattleHUDManager : MonoBehaviour
         if (!subscribed || nm == null) { subscribed = false; return; } // 구독한 적이 없다면 끝냅니다.
         nm.OnLevelUpChoices -= HandleLevelUpChoices;    // 카드 선택지 구독을 해제합니다.
         nm.OnMatchEnded -= HandleMatchEnded;            // 매치 종료 구독을 해제합니다.
+        nm.OnMyDamaged -= HandleMyDamaged;              // [22단계] 피격 이벤트 구독을 해제합니다.
         subscribed = false;                             // 구독 표시를 끕니다.
+    }
+
+    // [22단계] 내 캐릭터 피격 시(자기장 피해·전투 피해) 경고 비네트에 순간 충격 플래시를 전달합니다.
+    private void HandleMyDamaged(float damage, bool isOutsideZone)
+    {
+        if (warningVignette != null) warningVignette.NotifyDamaged(damage, isOutsideZone);
     }
 
     // ===== Update: 매 프레임 HUD 를 갱신합니다 =====
@@ -201,6 +218,10 @@ public class BattleHUDManager : MonoBehaviour
         UpdateStatus();                      // 체력, 경험치, 페이즈, 시간, 사망 배너를 갱신합니다.
         UpdateCardSlots();                   // 보유 카드 슬롯을 갱신합니다.
         UpdateLevelUp();                     // 레벨업 팝업의 게이지와 단축키를 처리합니다.
+        if (warningVignette != null)         // [22단계] 자기장 밖·저체력(20% 이하) 경고 비네트를 매 프레임 갱신합니다. (GC 0)
+        {
+            warningVignette.UpdateWarningState(Time.deltaTime, nm.MyHp, nm.MyMaxHp, nm.IsMyDead, nm.IsMatchEnded, nm.IsOutsideSafeZone);
+        }
     }
 
     // ===== 상시 HUD 갱신 =====
