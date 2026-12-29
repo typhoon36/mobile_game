@@ -150,7 +150,11 @@ public class NetworkManager : MonoBehaviour
     [SerializeField] private Color guideLineColor = new Color(0.25f, 0.32f, 0.42f, 1f);
     [SerializeField] private bool showZoneWalls = true;
     [SerializeField] private float zoneWallHeight = 8f;
-    [SerializeField] private Color zoneWallColor = new Color(1f, 0.15f, 0.15f, 0.22f);
+    [SerializeField] private Color zoneWallColor = new Color(1f, 0.14f, 0.24f, 0.34f);
+    [SerializeField] private Color zoneWallEdgeColor = new Color(1f, 0.42f, 0.25f, 0.95f);
+    [SerializeField] private float zoneWallIntensity = 1.35f;
+    [SerializeField] private Material zoneWallMaterial; // (선택) 직접 연결 시 커스텀 에너지 장막 머티리얼을 우선 사용합니다.
+    [SerializeField] private Shader zoneWallShader;     // (권장) SafeZoneWall.shader 연결 시 모바일 빌드 스트리핑을 방지합니다.
     [SerializeField] private bool showOutsideTint = true;
     [SerializeField] private Color outsideTintColor = new Color(1f, 0.1f, 0.1f, 0.22f);
 
@@ -204,6 +208,18 @@ public class NetworkManager : MonoBehaviour
     public int MyNextExp { get { return myNextExp; } }
     public int CurrentPhase { get { return phase; } }
     public float CurrentMatchTime { get { return matchTime; } }
+    public float CurrentSafeBoundX { get { return currentSafeBoundX; } }
+    public float CurrentSafeBoundZ { get { return currentSafeBoundZ; } }
+    // [22단계] 서버의 stepZoneLocked 판정(|x| > safeBoundX || |z| > safeBoundZ)과 동일하게 자기장 밖 여부를 반환합니다.
+    public bool IsOutsideSafeZone
+    {
+        get
+        {
+            if (!hasSpawn || myIsDead || matchEnded) return false;
+            Vector3 pos = MyWorldPosition;
+            return Mathf.Abs(pos.x) > currentSafeBoundX || Mathf.Abs(pos.z) > currentSafeBoundZ;
+        }
+    }
     public bool IsMyDead { get { return myIsDead; } }
     public bool IsMatchEnded { get { return matchEnded; } }
     public int[] MyCardLevels { get { return myCardLevels; } }
@@ -238,6 +254,7 @@ public class NetworkManager : MonoBehaviour
     public event Action OnConnectionFailed;
     public event Action<IList<string>> OnLevelUpChoices;
     public event Action<MatchEnd> OnMatchEnded;
+    public event Action<float, bool> OnMyDamaged; // [22단계] (피해량, 자기장 밖 여부) 를 HUD 경고 비네트에 알립니다.
 
     // ===== 입력 기록(큐) 한 칸의 양식 =====
     private sealed class InputRecord
@@ -300,6 +317,8 @@ public class NetworkManager : MonoBehaviour
     private int[] myCardLevels = new int[10];
     private int phase;
     private float matchTime;
+    private float currentSafeBoundX = 50f;
+    private float currentSafeBoundZ = 25f;
     private List<string> pendingChoices = null;
     private float levelUpChoiceStartTime = 0f;
     private MatchEnd lastMatchEnd = null;
@@ -312,6 +331,7 @@ public class NetworkManager : MonoBehaviour
     internal void NotifyOtherPlayerEntered(long playerId) { OnOtherPlayerEntered?.Invoke(playerId); }
     internal void NotifyOtherPlayerMoved(long playerId, Vector3 pos) { OnOtherPlayerMoved?.Invoke(playerId, pos); }
     internal void NotifyOtherPlayerLeft(long playerId) { OnOtherPlayerLeft?.Invoke(playerId); }
+    internal void NotifyMyDamaged(float damage) { OnMyDamaged?.Invoke(damage, IsOutsideSafeZone); }
 
     internal void NotifyArenaDestroyed(ArenaManager destroyed)
     {
@@ -330,6 +350,8 @@ public class NetworkManager : MonoBehaviour
         DontDestroyOnLoad(gameObject);
         SceneManager.sceneLoaded += OnSceneLoaded;
         Nickname = PlayerPrefs.GetString(NicknamePrefsKey, "");
+        currentSafeBoundX = mapLimitX;
+        currentSafeBoundZ = mapLimitZ;
 
         // 로컬 Caddy(localhost / 127.0.0.1) WSS 연결 또는 에디터 개발 환경에서 자체 서명 TLS 인증서를 허용합니다.
         if (ShouldAllowSelfSigned(wsUrl) || ShouldAllowSelfSigned(httpBaseUrl))
@@ -507,6 +529,10 @@ public class NetworkManager : MonoBehaviour
             showZoneWalls = showZoneWalls,
             zoneWallHeight = zoneWallHeight,
             zoneWallColor = zoneWallColor,
+            zoneWallEdgeColor = zoneWallEdgeColor,
+            zoneWallIntensity = zoneWallIntensity,
+            zoneWallMaterial = zoneWallMaterial,
+            zoneWallShader = zoneWallShader,
             showOutsideTint = showOutsideTint,
             outsideTintColor = outsideTintColor
         };
@@ -697,6 +723,7 @@ public class NetworkManager : MonoBehaviour
         myHp = 0f; myMaxHp = 0f; myLevel = 0; myExp = 0; myNextExp = 0;
         Array.Clear(myCardLevels, 0, myCardLevels.Length);
         phase = 0; matchTime = 0f;
+        currentSafeBoundX = mapLimitX; currentSafeBoundZ = mapLimitZ;
         BattleVFXManager.ResetShake();
         if (arena != null) arena.ResetMatchVisuals();
     }
@@ -1069,7 +1096,9 @@ public class NetworkManager : MonoBehaviour
 
         float sbX = snapshot.SafeBoundX > 0f ? snapshot.SafeBoundX : snapshot.SafeBound;
         float sbZ = snapshot.SafeBoundZ > 0f ? snapshot.SafeBoundZ : snapshot.SafeBound;
-        arena.SetSafeBoundsTarget(sbX, sbZ);
+        currentSafeBoundX = sbX > 0f ? sbX : mapLimitX;
+        currentSafeBoundZ = sbZ > 0f ? sbZ : mapLimitZ;
+        arena.SetSafeBoundsTarget(currentSafeBoundX, currentSafeBoundZ, phase);
 
         arena.BeginPlayersSync();
         for (int i = 0; i < snapshot.Players.Count; i++)

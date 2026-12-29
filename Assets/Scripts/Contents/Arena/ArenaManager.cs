@@ -80,7 +80,11 @@ public sealed class ArenaVisualConfig
     public Color guideLineColor = new Color(0.25f, 0.32f, 0.42f, 1f);
     public bool showZoneWalls = true;
     public float zoneWallHeight = 8f;
-    public Color zoneWallColor = new Color(1f, 0.15f, 0.15f, 0.22f);
+    public Color zoneWallColor = new Color(1f, 0.14f, 0.24f, 0.34f);
+    public Color zoneWallEdgeColor = new Color(1f, 0.42f, 0.25f, 0.95f);
+    public float zoneWallIntensity = 1.35f;
+    public Material zoneWallMaterial;
+    public Shader zoneWallShader;
     public bool showOutsideTint = true;
     public Color outsideTintColor = new Color(1f, 0.1f, 0.1f, 0.22f);
 }
@@ -104,6 +108,8 @@ public class ArenaManager : MonoBehaviour
     [SerializeField] private GameObject expGemPrefabOverride;
     [SerializeField] private GameObject healthBarPrefabOverride;
     [SerializeField] private GameObject floatingTextPrefabOverride;
+    [SerializeField] private Material zoneWallMaterialOverride;
+    [SerializeField] private Shader zoneWallShaderOverride;
 
     // ===== [19.1] 보스 돌진 전조 경고선(바닥 띠) 화면 정보 =====
     private sealed class ChargeWarningView
@@ -266,6 +272,17 @@ public class ArenaManager : MonoBehaviour
     private GameObject arenaVisualsRoot;
     private readonly GameObject[] zoneWalls = new GameObject[4];
     private readonly GameObject[] outsideTints = new GameObject[4];
+    private Material sharedZoneWallMaterial;   // [22단계] 사각 에너지 장막 4면이 공용으로 쓰는 SRP 배칭 머티리얼입니다.
+    private bool usingEnergyWallShader = false;
+    private int lastAppliedZonePhase = -1;
+
+    // ===== [22단계] 셰이더 프로퍼티 ID 정적 캐싱 (GC 0) =====
+    private const string SafeZoneShaderName = "ArenaRogue/URP/SafeZoneWall";
+    private static readonly int PropBaseColor = Shader.PropertyToID("_BaseColor");
+    private static readonly int PropEdgeColor = Shader.PropertyToID("_EdgeColor");
+    private static readonly int PropPulseSpeed = Shader.PropertyToID("_PulseSpeed");
+    private static readonly int PropScanSpeed = Shader.PropertyToID("_ScanSpeed");
+    private static readonly int PropIntensity = Shader.PropertyToID("_Intensity");
 
     // ===== 동적 리소스 누수 방지용 추적 목록 =====
     private readonly List<Material> arenaOwnedMaterials = new List<Material>();
@@ -576,11 +593,48 @@ public class ArenaManager : MonoBehaviour
         cam.transform.LookAt(cameraFocus);
     }
 
-    // ===== 안전 구역 목표 크기 갱신 =====
-    public void SetSafeBoundsTarget(float halfX, float halfZ)
+    // ===== 안전 구역 목표 크기 및 페이즈 에너지 강도 갱신 =====
+    public void SetSafeBoundsTarget(float halfX, float halfZ, int currentPhase = 0)
     {
         targetSafeBoundX = halfX;
         targetSafeBoundZ = halfZ;
+        UpdateSafeZonePhaseVisual(currentPhase);
+    }
+
+    // [22단계] 페이즈(파밍기 → 압박기 → 서든데스)가 올라갈 때만 공용 장막 머티리얼의 맥동·광도를 갱신합니다. (평소 0회 호출, GC 0)
+    private void UpdateSafeZonePhaseVisual(int currentPhase)
+    {
+        if (!usingEnergyWallShader || sharedZoneWallMaterial == null) return;
+        if (currentPhase == lastAppliedZonePhase) return;
+        lastAppliedZonePhase = currentPhase;
+
+        Color baseCol = cfg.zoneWallColor;
+        Color edgeCol = cfg.zoneWallEdgeColor;
+        float pulseSpeed = 2.6f;
+        float scanSpeed = 1.4f;
+        float intensity = cfg.zoneWallIntensity;
+
+        if (currentPhase == 2)
+        {
+            baseCol = Color.Lerp(baseCol, new Color(1f, 0.10f, 0.28f, Mathf.Min(0.55f, baseCol.a + 0.06f)), 0.5f);
+            pulseSpeed = 4.2f;
+            scanSpeed = 2.2f;
+            intensity *= 1.15f;
+        }
+        else if (currentPhase >= 3)
+        {
+            baseCol = Color.Lerp(baseCol, new Color(1f, 0.06f, 0.36f, Mathf.Min(0.65f, baseCol.a + 0.12f)), 0.75f);
+            edgeCol = Color.Lerp(edgeCol, new Color(1f, 0.28f, 0.55f, 1f), 0.5f);
+            pulseSpeed = 6.5f;
+            scanSpeed = 3.2f;
+            intensity *= 1.35f;
+        }
+
+        sharedZoneWallMaterial.SetColor(PropBaseColor, baseCol);
+        sharedZoneWallMaterial.SetColor(PropEdgeColor, edgeCol);
+        sharedZoneWallMaterial.SetFloat(PropPulseSpeed, pulseSpeed);
+        sharedZoneWallMaterial.SetFloat(PropScanSpeed, scanSpeed);
+        sharedZoneWallMaterial.SetFloat(PropIntensity, intensity);
     }
 
     // ===== 스냅샷 처리용 플레이어 목록 시작 / 개별 갱신 / 종료 =====
@@ -606,10 +660,12 @@ public class ArenaManager : MonoBehaviour
             {
                 if (p.Hp < prevHp - 0.01f)
                 {
-                    SpawnFloating(head, "-" + Mathf.CeilToInt(prevHp - p.Hp), cfg.myDamageColor);
+                    float dmg = prevHp - p.Hp;
+                    SpawnFloating(head, "-" + Mathf.CeilToInt(dmg), cfg.myDamageColor);
                     BattleVFXManager.Flash(MyCharacter.gameObject, cfg.myDamageColor);
                     BattleVFXManager.ShakeSelf();
                     AudioManager.Sfx(SfxType.Hit, 0.8f);
+                    if (owner != null) owner.NotifyMyDamaged(dmg);
                 }
                 else if (p.Hp > prevHp + 0.01f && !p.IsDead && prevHp > 0f)
                 {
@@ -1623,11 +1679,67 @@ public class ArenaManager : MonoBehaviour
             mat.mainTextureScale = new Vector2(cfg.mapLimitX * 2f / 5f, cfg.mapLimitZ * 2f / 5f);
             floor.GetComponent<Renderer>().sharedMaterial = mat;
         }
+        if (cfg.showZoneWalls)
+        {
+            sharedZoneWallMaterial = CreateZoneWallMaterial();
+            lastAppliedZonePhase = -1;
+            UpdateSafeZonePhaseVisual(0);
+            // 4면 모두 단일 Quad(2트라이앵글)로 구성해 Cube 대비 오버드로우 50% 절감 및 앞뒷면 알파 겹침을 제거합니다.
+            zoneWalls[0] = CreateZoneWallQuad("ZoneWall_North", Quaternion.identity);
+            zoneWalls[1] = CreateZoneWallQuad("ZoneWall_South", Quaternion.Euler(0f, 180f, 0f));
+            zoneWalls[2] = CreateZoneWallQuad("ZoneWall_East", Quaternion.Euler(0f, 90f, 0f));
+            zoneWalls[3] = CreateZoneWallQuad("ZoneWall_West", Quaternion.Euler(0f, -90f, 0f));
+        }
         for (int i = 0; i < 4; i++)
         {
-            if (cfg.showZoneWalls) zoneWalls[i] = MakeBox("ZoneWall_" + i, cfg.zoneWallColor);
             if (cfg.showOutsideTint) outsideTints[i] = MakeBox("OutsideTint_" + i, cfg.outsideTintColor);
         }
+    }
+
+    // [22단계] 반투명 에너지 장막 공용 머티리얼을 생성합니다. (Inspector 오버라이드 → URP 에너지 셰이더 → 기본 반투명 폴백)
+    private Material CreateZoneWallMaterial()
+    {
+        usingEnergyWallShader = false;
+        Material overrideMat = zoneWallMaterialOverride != null ? zoneWallMaterialOverride : cfg.zoneWallMaterial;
+        if (overrideMat != null)
+        {
+            Material cloned = new Material(overrideMat);
+            arenaOwnedMaterials.Add(cloned);
+            usingEnergyWallShader = cloned.HasProperty(PropPulseSpeed) && cloned.HasProperty(PropBaseColor);
+            return cloned;
+        }
+
+        Shader wallShader = zoneWallShaderOverride != null ? zoneWallShaderOverride : cfg.zoneWallShader;
+        if (wallShader == null) wallShader = Shader.Find(SafeZoneShaderName);
+        if (wallShader != null)
+        {
+            Material energyMat = new Material(wallShader);
+            energyMat.SetColor(PropBaseColor, cfg.zoneWallColor);
+            energyMat.SetColor(PropEdgeColor, cfg.zoneWallEdgeColor);
+            energyMat.SetFloat(PropIntensity, cfg.zoneWallIntensity);
+            arenaOwnedMaterials.Add(energyMat);
+            usingEnergyWallShader = true;
+            return energyMat;
+        }
+
+        return CreateTrackedArenaMaterial(cfg.zoneWallColor);
+    }
+
+    private GameObject CreateZoneWallQuad(string objName, Quaternion rotation)
+    {
+        GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        quad.name = objName;
+        Collider c = quad.GetComponent<Collider>(); if (c != null) Destroy(c);
+        quad.transform.SetParent(arenaVisualsRoot.transform, false);
+        quad.transform.localRotation = rotation;
+        Renderer rend = quad.GetComponent<Renderer>();
+        if (rend != null)
+        {
+            rend.sharedMaterial = sharedZoneWallMaterial;
+            rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            rend.receiveShadows = false;
+        }
+        return quad;
     }
 
     private Texture2D MakeGridTexture()
@@ -1652,19 +1764,26 @@ public class ArenaManager : MonoBehaviour
         box.name = objName;
         Collider c = box.GetComponent<Collider>(); if (c != null) Destroy(c);
         box.transform.SetParent(arenaVisualsRoot.transform, false);
-        box.GetComponent<Renderer>().sharedMaterial = CreateTrackedArenaMaterial(color);
+        Renderer rend = box.GetComponent<Renderer>();
+        if (rend != null)
+        {
+            rend.sharedMaterial = CreateTrackedArenaMaterial(color);
+            rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            rend.receiveShadows = false;
+        }
         return box;
     }
 
     private void UpdateZoneVisuals(float halfX, float halfZ)
     {
-        float h = cfg.zoneWallHeight, th = 0.15f;
+        float h = cfg.zoneWallHeight;
         float outerX = Mathf.Max(0f, cfg.mapLimitX - halfX);
         float outerZ = Mathf.Max(0f, cfg.mapLimitZ - halfZ);
-        SetBox(zoneWalls[0], new Vector3(0f, h * 0.5f, halfZ), new Vector3(halfX * 2f, h, th));
-        SetBox(zoneWalls[1], new Vector3(0f, h * 0.5f, -halfZ), new Vector3(halfX * 2f, h, th));
-        SetBox(zoneWalls[2], new Vector3(halfX, h * 0.5f, 0f), new Vector3(th, h, halfZ * 2f));
-        SetBox(zoneWalls[3], new Vector3(-halfX, h * 0.5f, 0f), new Vector3(th, h, halfZ * 2f));
+        // 4개 에너지 장막 Quad 를 사각 안전 구역 경계에 맞춥니다. (스케일 변경 시에도 월드 좌표 셰이더 패턴이 일정하게 유지됩니다)
+        SetBox(zoneWalls[0], new Vector3(0f, h * 0.5f, halfZ), new Vector3(halfX * 2f, h, 1f));
+        SetBox(zoneWalls[1], new Vector3(0f, h * 0.5f, -halfZ), new Vector3(halfX * 2f, h, 1f));
+        SetBox(zoneWalls[2], new Vector3(halfX, h * 0.5f, 0f), new Vector3(halfZ * 2f, h, 1f));
+        SetBox(zoneWalls[3], new Vector3(-halfX, h * 0.5f, 0f), new Vector3(halfZ * 2f, h, 1f));
 
         float midX = halfX + outerX * 0.5f, midZ = halfZ + outerZ * 0.5f, flat = 0.04f;
         SetBox(outsideTints[0], new Vector3(0f, flat, midZ), new Vector3(cfg.mapLimitX * 2f, flat, outerZ));
@@ -1687,6 +1806,9 @@ public class ArenaManager : MonoBehaviour
     {
         if (arenaVisualsRoot != null) Destroy(arenaVisualsRoot);
         arenaVisualsRoot = null;
+        sharedZoneWallMaterial = null;
+        usingEnergyWallShader = false;
+        lastAppliedZonePhase = -1;
         for (int i = 0; i < 4; i++) { zoneWalls[i] = null; outsideTints[i] = null; }
     }
 

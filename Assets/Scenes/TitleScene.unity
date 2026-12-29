@@ -2286,6 +2286,10 @@ MonoBehaviour:
   showZoneWalls: 1
   zoneWallHeight: 8
   zoneWallColor: {r: 1, g: 0.15, b: 0.15, a: 0.22}
+  zoneWallEdgeColor: {r: 1, g: 0.42, b: 0.25, a: 0.95}
+  zoneWallIntensity: 1.35
+  zoneWallMaterial: {fileID: 0}
+  zoneWallShader: {fileID: 4800000, guid: 750a451defc83cd44bd01e4688e3ab52, type: 3}
   showOutsideTint: 1
   outsideTintColor: {r: 1, g: 0.1, b: 0.1, a: 0.22}
   enableCheatTestKeys: 1
