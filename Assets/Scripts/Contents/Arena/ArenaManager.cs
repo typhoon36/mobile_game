@@ -200,14 +200,24 @@ public class ArenaManager : MonoBehaviour
         public Material ownedMat; // 기본 도형 폴백 시 직접 생성한 머티리얼입니다. (파괴 시 함께 해제)
     }
 
-    // ===== 투사체 화면 정보 =====
+    // ===== [23단계] 투사체 풀 종류 구분 =====
+    private enum ProjectileKind
+    {
+        Player = 0,
+        Enemy = 1,
+        Boss = 2
+    }
+
+    // ===== 투사체 화면 정보 (GameObject + 보간 버퍼 + Trail/Particle 캐시까지 통째로 풀링) =====
     private sealed class ProjView
     {
         public GameObject go;
+        public ProjectileKind kind;
         public RemoteInterpState interp;
+        public Vector3 originalScale;
         public bool scaleToServer;
-        public Material ownedMat;     // 기본 도형 폴백 시 생성한 코어 머티리얼입니다.
-        public Material ownedAuraMat; // 보스 투사체 폴백 시 생성한 오라 머티리얼입니다.
+        public TrailRenderer[] trails;
+        public ParticleSystem[] particles;
     }
 
     // ===== 공개 상태 프로퍼티 =====
@@ -254,7 +264,30 @@ public class ArenaManager : MonoBehaviour
     private readonly Dictionary<long, float> mobHp = new Dictionary<long, float>();
     private readonly Dictionary<long, ProjView> projViews = new Dictionary<long, ProjView>();
     private readonly Dictionary<long, GameObject> gemViews = new Dictionary<long, GameObject>();
-    private readonly Dictionary<long, Material> gemOwnedMats = new Dictionary<long, Material>();
+
+    // ===== [23단계] 투사체·경험치 젬 오브젝트 풀 및 공용 폴백 머티리얼 =====
+    private Transform poolRoot;
+    private SimpleObjectPool<ProjView> playerProjPool;
+    private SimpleObjectPool<ProjView> enemyProjPool;
+    private SimpleObjectPool<ProjView> bossProjPool;
+    private SimpleObjectPool<GameObject> gemPool;
+    private Vector3 gemOriginalScale = Vector3.one;
+    private Material sharedPlayerProjMat;
+    private Material sharedEnemyProjMat;
+    private Material sharedBossProjCoreMat;
+    private Material sharedBossProjAuraMat;
+    private Material sharedGemFallbackMat;
+
+    private const int PlayerProjPrewarm = 16;
+    private const int PlayerProjMaxSize = 64;
+    private const int EnemyProjPrewarm = 16;
+    private const int EnemyProjMaxSize = 64;
+    private const int BossProjPrewarm = 12;
+    private const int BossProjMaxSize = 48;
+    private const int ExpGemPrewarm = 24;
+    private const int ExpGemMaxSize = 96;
+    private const int FloatingTextPrewarm = 20;
+    private const int FloatingTextMaxSize = 64;
 
     private readonly Dictionary<long, int> orbLevels = new Dictionary<long, int>();
     private readonly Dictionary<long, List<GameObject>> orbViews = new Dictionary<long, List<GameObject>>();
@@ -329,6 +362,13 @@ public class ArenaManager : MonoBehaviour
         SetRectLine(safeBoundLine, displayedSafeBoundX, displayedSafeBoundZ);
         UpdateZoneVisuals(displayedSafeBoundX, displayedSafeBoundZ);
 
+        // [23단계] 투사체 3종·경험치 젬·플로팅 텍스트 오브젝트 풀을 사전 워밍업합니다.
+        InitializeEntityPools();
+        if (cfg.enableFloatingText)
+        {
+            FloatingText3D.PrewarmPool(ResolveFloatingTextPrefab(), FloatingTextPrewarm, FloatingTextMaxSize);
+        }
+
         // 조준선과 내 머리 위 월드 체력바를 만듭니다.
         aimLine = CreateAimLine();
         myBar = CreateWorldBar(MyCharacter, cfg.playerHealthBarOffset, cfg.playerBarWidth, cfg.myBarColor);
@@ -336,7 +376,7 @@ public class ArenaManager : MonoBehaviour
         IsReady = true;
     }
 
-    // ===== 정리: 씬 이탈 시 모든 월드 오브젝트와 동적 Material/Texture2D 를 완전히 해제합니다 =====
+    // ===== 정리: 씬 이탈 시 모든 월드 오브젝트와 풀·동적 Material/Texture2D 를 완전히 해제합니다 =====
     public void Cleanup()
     {
         IsReady = false;
@@ -369,16 +409,10 @@ public class ArenaManager : MonoBehaviour
         mobViews.Clear();
         mobHp.Clear();
 
-        foreach (KeyValuePair<long, ProjView> pair in projViews)
-        {
-            ProjView v = pair.Value;
-            if (v.ownedMat != null) Destroy(v.ownedMat);
-            if (v.ownedAuraMat != null) Destroy(v.ownedAuraMat);
-            if (v.go != null) Destroy(v.go);
-        }
-        projViews.Clear();
-
+        ReleaseAllProjectiles();
         ClearGemViews();
+        DestroyEntityPools();
+        FloatingText3D.ClearPool();
 
         foreach (KeyValuePair<long, List<GameObject>> pair in orbViews)
         {
@@ -441,8 +475,10 @@ public class ArenaManager : MonoBehaviour
         spectateTargetId = 0;
         cameraFocusInit = false;
         if (myVisual != null) myVisual.SetDead(false);
+        ReleaseAllProjectiles();
         ResetInterpolationState();
         ClearGemViews();
+        BattleVFXManager.ClearActiveVfx();
     }
 
     // [21단계] 재접속 직후 과거 스냅샷 궤적이 섞이지 않도록 보간 시계와 모든 원격 엔티티 버퍼를 리셋합니다.
@@ -661,7 +697,7 @@ public class ArenaManager : MonoBehaviour
                 if (p.Hp < prevHp - 0.01f)
                 {
                     float dmg = prevHp - p.Hp;
-                    SpawnFloating(head, "-" + Mathf.CeilToInt(dmg), cfg.myDamageColor);
+                    SpawnFloatingSigned(head, Mathf.CeilToInt(dmg), true, cfg.myDamageColor);
                     BattleVFXManager.Flash(MyCharacter.gameObject, cfg.myDamageColor);
                     BattleVFXManager.ShakeSelf();
                     AudioManager.Sfx(SfxType.Hit, 0.8f);
@@ -669,14 +705,14 @@ public class ArenaManager : MonoBehaviour
                 }
                 else if (p.Hp > prevHp + 0.01f && !p.IsDead && prevHp > 0f)
                 {
-                    SpawnFloating(head, "+" + Mathf.CeilToInt(p.Hp - prevHp), cfg.healColor);
+                    SpawnFloatingSigned(head, Mathf.CeilToInt(p.Hp - prevHp), false, cfg.healColor);
                 }
             }
 
             int gain = 0;
             if (p.Level == prevLevel && p.Exp > prevExp) gain = p.Exp - prevExp;
             else if (p.Level == prevLevel + 1) gain = (prevNextExp - prevExp) + p.Exp;
-            if (gain > 0) SpawnFloating(head + Vector3.up * 0.8f, "+" + gain + " EXP", cfg.expColor);
+            if (gain > 0) SpawnFloatingExp(head + Vector3.up * 0.8f, gain, cfg.expColor);
 
             if (p.Level > prevMyLevel && prevMyLevel > 0)
             {
@@ -723,13 +759,13 @@ public class ArenaManager : MonoBehaviour
             Vector3 head = pos + Vector3.up * cfg.floatingTextHeight;
             if (p.Hp < prevHp - 0.01f)
             {
-                SpawnFloating(head, "-" + Mathf.CeilToInt(prevHp - p.Hp), cfg.damageColor);
+                SpawnFloatingSigned(head, Mathf.CeilToInt(prevHp - p.Hp), true, cfg.damageColor);
                 BattleVFXManager.Flash(existing, Color.white);
                 AudioManager.SfxAt(SfxType.Hit, pos);
             }
             else if (p.Hp > prevHp + 0.01f && !p.IsDead)
             {
-                SpawnFloating(head, "+" + Mathf.CeilToInt(p.Hp - prevHp), cfg.healColor);
+                SpawnFloatingSigned(head, Mathf.CeilToInt(p.Hp - prevHp), false, cfg.healColor);
             }
         }
         otherHp[p.PlayerId] = p.Hp;
@@ -800,25 +836,19 @@ public class ArenaManager : MonoBehaviour
         if (owner != null) owner.NotifyOtherPlayerLeft(playerId);
     }
 
-    // ===== 경험치 보석 =====
+    // ===== 경험치 보석 (23단계 오브젝트 풀링 적용) =====
     public void HandleSpawnGem(SpawnGem g)
     {
         if (g == null || g.Position == null || gemViews.ContainsKey(g.GemId)) return;
+        if (gemPool == null) InitializeEntityPools();
+
         Vector3 pos = new Vector3(g.Position.X, 0.3f, g.Position.Z);
-        GameObject prefab = ResolveExpGemPrefab();
-        GameObject go;
-        if (prefab != null)
-        {
-            go = Instantiate(prefab, pos, Quaternion.identity);
-        }
-        else
-        {
-            Material mat;
-            go = CreatePrimitiveVisual(PrimitiveType.Sphere, new Color(1f, 0.9f, 0.1f, 1f), Vector3.one * 0.5f, out mat);
-            go.transform.position = pos;
-            if (mat != null) gemOwnedMats[g.GemId] = mat;
-        }
-        go.name = "Gem_" + g.GemId;
+        GameObject go = gemPool.Get();
+        if (go == null) return;
+
+        go.transform.SetPositionAndRotation(pos, Quaternion.identity);
+        go.transform.localScale = gemOriginalScale;
+        go.SetActive(true);
         gemViews[g.GemId] = go;
     }
 
@@ -832,25 +862,20 @@ public class ArenaManager : MonoBehaviour
             {
                 BattleVFXManager.GemCollect(go.transform.position);
                 AudioManager.SfxAt(SfxType.Pickup, go.transform.position);
-                Destroy(go);
+                ReleaseGem(go);
             }
             gemViews.Remove(c.GemId);
-        }
-        Material mat;
-        if (gemOwnedMats.TryGetValue(c.GemId, out mat))
-        {
-            if (mat != null) Destroy(mat);
-            gemOwnedMats.Remove(c.GemId);
         }
         if (c.CollectorId == myPlayerId) Debug.Log("[보석] 내가 보석 " + c.GemId + " 을(를) 주웠습니다.");
     }
 
     public void ClearGemViews()
     {
-        foreach (KeyValuePair<long, GameObject> pair in gemViews) { if (pair.Value != null) Destroy(pair.Value); }
+        foreach (KeyValuePair<long, GameObject> pair in gemViews)
+        {
+            if (pair.Value != null) ReleaseGem(pair.Value);
+        }
         gemViews.Clear();
-        foreach (KeyValuePair<long, Material> pair in gemOwnedMats) { if (pair.Value != null) Destroy(pair.Value); }
-        gemOwnedMats.Clear();
     }
 
     // ===== 몬스터 / 보스 동기화 =====
@@ -892,13 +917,13 @@ public class ArenaManager : MonoBehaviour
                 Vector3 head = pos + Vector3.up * (ms.Kind == 3 ? 3f : ms.Radius + 1f);
                 if (ms.Hp < prevHp - 0.01f)
                 {
-                    SpawnFloating(head, "-" + Mathf.CeilToInt(prevHp - ms.Hp), cfg.damageColor);
+                    SpawnFloatingSigned(head, Mathf.CeilToInt(prevHp - ms.Hp), true, cfg.damageColor);
                     BattleVFXManager.Flash(v.go, Color.white);
                     AudioManager.SfxAt(SfxType.Hit, pos);
                 }
                 else if (ms.Hp > prevHp + 0.01f && ms.IsAlive)
                 {
-                    SpawnFloating(head, "+" + Mathf.CeilToInt(ms.Hp - prevHp), cfg.healColor);
+                    SpawnFloatingSigned(head, Mathf.CeilToInt(ms.Hp - prevHp), false, cfg.healColor);
                 }
             }
             mobHp[ms.MobId] = ms.Hp;
@@ -1034,14 +1059,12 @@ public class ArenaManager : MonoBehaviour
         }
     }
 
-    // ===== 투사체 동기화 =====
+    // ===== 투사체 동기화 (23단계 오브젝트 풀링 적용, 발사/소멸 GC 0) =====
     public void SyncProjectiles(IList<ProjectileState> list, long myPlayerId, uint serverTick)
     {
+        if (playerProjPool == null) InitializeEntityPools();
         snapSeenIds.Clear();
         bool bossAimedThisTick = false;
-        GameObject playerProjPrefab = ResolvePlayerProjectilePrefab();
-        GameObject enemyProjPrefab = ResolveEnemyProjectilePrefab();
-        GameObject bossProjPrefab = ResolveBossProjectilePrefab();
 
         for (int idx = 0; idx < list.Count; idx++)
         {
@@ -1057,24 +1080,14 @@ public class ArenaManager : MonoBehaviour
                 MobView bossView;
                 bool isBossProj = IsBossProjectileOwner(ps.OwnerId, out bossView);
                 bool mine = !isBossProj && ps.OwnerId == myPlayerId;
-                GameObject go;
-                bool scaleToServer;
-                Material ownedMat = null;
-                Material ownedAuraMat = null;
+                ProjectileKind projKind = isBossProj ? ProjectileKind.Boss : (mine ? ProjectileKind.Player : ProjectileKind.Enemy);
+
+                v = AcquireProjectile(projKind, pos);
+                if (v == null || v.go == null) continue;
+                projViews[ps.ProjectileId] = v;
 
                 if (isBossProj)
                 {
-                    if (bossProjPrefab != null)
-                    {
-                        go = Instantiate(bossProjPrefab, pos, Quaternion.identity);
-                        scaleToServer = cfg.scalePrefabToServerRadius;
-                    }
-                    else
-                    {
-                        go = CreateBossProjectileFallback(pos, out ownedMat, out ownedAuraMat);
-                        scaleToServer = true;
-                    }
-                    go.name = "BossProjectile_" + ps.ProjectileId;
                     BattleVFXManager.BossMuzzle(pos);
                     AudioManager.SfxAt(SfxType.BossShoot, pos);
 
@@ -1095,20 +1108,6 @@ public class ArenaManager : MonoBehaviour
                 }
                 else
                 {
-                    GameObject prefab = mine ? playerProjPrefab : (enemyProjPrefab != null ? enemyProjPrefab : playerProjPrefab);
-                    if (prefab != null)
-                    {
-                        go = Instantiate(prefab, pos, Quaternion.identity);
-                        scaleToServer = cfg.scalePrefabToServerRadius;
-                    }
-                    else
-                    {
-                        Color c = mine ? new Color(1f, 0.9f, 0.2f, 1f) : new Color(1f, 0.2f, 0.8f, 1f);
-                        go = CreatePrimitiveVisual(PrimitiveType.Sphere, c, Vector3.one, out ownedMat);
-                        go.transform.position = pos;
-                        scaleToServer = true;
-                    }
-                    go.name = "Projectile_" + ps.ProjectileId;
                     BattleVFXManager.Muzzle(pos);
                     AudioManager.SfxAt(SfxType.Shoot, pos);
 
@@ -1119,16 +1118,6 @@ public class ArenaManager : MonoBehaviour
                         shooter.TriggerAttack();
                     }
                 }
-
-                v = new ProjView
-                {
-                    go = go,
-                    interp = new RemoteInterpState(cfg.snapshotBufferCapacity),
-                    scaleToServer = scaleToServer,
-                    ownedMat = ownedMat,
-                    ownedAuraMat = ownedAuraMat
-                };
-                projViews[ps.ProjectileId] = v;
             }
 
             PushEntitySample(v.interp, v.go.transform, null, serverTick, pos, isNewProj || forceSnapAllRemoteOnNextSnapshot, cfg.projectileHardSnapDistance);
@@ -1144,13 +1133,11 @@ public class ArenaManager : MonoBehaviour
         {
             long id = reusableRemoveIds[i];
             ProjView v = projViews[id];
-            if (v.go != null)
+            if (v != null && v.go != null)
             {
                 BattleVFXManager.Impact(v.go.transform.position);
-                Destroy(v.go);
             }
-            if (v.ownedMat != null) Destroy(v.ownedMat);
-            if (v.ownedAuraMat != null) Destroy(v.ownedAuraMat);
+            ReleaseProjectile(v);
             projViews.Remove(id);
         }
     }
@@ -1865,10 +1852,304 @@ public class ArenaManager : MonoBehaviour
         if (bar != null) Destroy(bar.gameObject);
     }
 
-    private void SpawnFloating(Vector3 pos, string text, Color color)
+    private void SpawnFloatingSigned(Vector3 pos, int amount, bool isNegative, Color color)
     {
         if (!cfg.enableFloatingText || !IsReady) return;
-        FloatingText3D.Spawn(ResolveFloatingTextPrefab(), pos, text, color, cfg.floatingTextSize);
+        FloatingText3D.SpawnSignedInt(ResolveFloatingTextPrefab(), pos, amount, isNegative, color, cfg.floatingTextSize);
+    }
+
+    private void SpawnFloatingExp(Vector3 pos, int gain, Color color)
+    {
+        if (!cfg.enableFloatingText || !IsReady) return;
+        FloatingText3D.SpawnExp(ResolveFloatingTextPrefab(), pos, gain, color, cfg.floatingTextSize);
+    }
+
+    // ===== [23단계] 투사체·경험치 젬 오브젝트 풀 초기화, 대여, 반납, 정리 =====
+    private void InitializeEntityPools()
+    {
+        if (poolRoot == null)
+        {
+            GameObject rootGo = new GameObject("ArenaPoolRoot");
+            poolRoot = rootGo.transform;
+        }
+
+        if (playerProjPool == null)
+        {
+            playerProjPool = new SimpleObjectPool<ProjView>(
+                () => CreateProjectileView(ProjectileKind.Player),
+                DestroyProjectileView,
+                PlayerProjMaxSize,
+                PlayerProjPrewarm
+            );
+            playerProjPool.Prewarm(PlayerProjPrewarm);
+        }
+
+        if (enemyProjPool == null)
+        {
+            enemyProjPool = new SimpleObjectPool<ProjView>(
+                () => CreateProjectileView(ProjectileKind.Enemy),
+                DestroyProjectileView,
+                EnemyProjMaxSize,
+                EnemyProjPrewarm
+            );
+            enemyProjPool.Prewarm(EnemyProjPrewarm);
+        }
+
+        if (bossProjPool == null)
+        {
+            bossProjPool = new SimpleObjectPool<ProjView>(
+                () => CreateProjectileView(ProjectileKind.Boss),
+                DestroyProjectileView,
+                BossProjMaxSize,
+                BossProjPrewarm
+            );
+            bossProjPool.Prewarm(BossProjPrewarm);
+        }
+
+        if (gemPool == null)
+        {
+            gemPool = new SimpleObjectPool<GameObject>(
+                CreateGemObject,
+                DestroyGemObject,
+                ExpGemMaxSize,
+                ExpGemPrewarm
+            );
+            gemPool.Prewarm(ExpGemPrewarm);
+        }
+    }
+
+    private void DestroyEntityPools()
+    {
+        if (playerProjPool != null) { playerProjPool.Clear(); playerProjPool = null; }
+        if (enemyProjPool != null) { enemyProjPool.Clear(); enemyProjPool = null; }
+        if (bossProjPool != null) { bossProjPool.Clear(); bossProjPool = null; }
+        if (gemPool != null) { gemPool.Clear(); gemPool = null; }
+
+        sharedPlayerProjMat = null;
+        sharedEnemyProjMat = null;
+        sharedBossProjCoreMat = null;
+        sharedBossProjAuraMat = null;
+        sharedGemFallbackMat = null;
+
+        if (poolRoot != null)
+        {
+            Destroy(poolRoot.gameObject);
+            poolRoot = null;
+        }
+    }
+
+    private SimpleObjectPool<ProjView> GetProjectilePool(ProjectileKind kind)
+    {
+        if (kind == ProjectileKind.Boss) return bossProjPool;
+        return kind == ProjectileKind.Player ? playerProjPool : enemyProjPool;
+    }
+
+    private ProjView CreateProjectileView(ProjectileKind kind)
+    {
+        GameObject go;
+        bool scaleToServer;
+
+        if (kind == ProjectileKind.Boss)
+        {
+            GameObject bossProjPrefab = ResolveBossProjectilePrefab();
+            if (bossProjPrefab != null)
+            {
+                go = Instantiate(bossProjPrefab, poolRoot);
+                scaleToServer = cfg.scalePrefabToServerRadius;
+            }
+            else
+            {
+                go = CreateBossProjectileFallbackPooled();
+                scaleToServer = true;
+            }
+            go.name = "PooledProjectile_Boss";
+        }
+        else
+        {
+            GameObject playerProjPrefab = ResolvePlayerProjectilePrefab();
+            GameObject enemyProjPrefab = ResolveEnemyProjectilePrefab();
+            GameObject prefab = kind == ProjectileKind.Player
+                ? playerProjPrefab
+                : (enemyProjPrefab != null ? enemyProjPrefab : playerProjPrefab);
+
+            if (prefab != null)
+            {
+                go = Instantiate(prefab, poolRoot);
+                scaleToServer = cfg.scalePrefabToServerRadius;
+            }
+            else
+            {
+                Material sharedMat = GetSharedProjectileMaterial(kind);
+                go = CreateSharedPrimitiveVisual(PrimitiveType.Sphere, sharedMat, Vector3.one, poolRoot);
+                scaleToServer = true;
+            }
+            go.name = kind == ProjectileKind.Player ? "PooledProjectile_Player" : "PooledProjectile_Enemy";
+        }
+
+        TrailRenderer[] trails = go.GetComponentsInChildren<TrailRenderer>(true);
+        ParticleSystem[] particles = go.GetComponentsInChildren<ParticleSystem>(true);
+        for (int i = 0; i < particles.Length; i++)
+        {
+            if (particles[i] != null) particles[i].Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        }
+        go.SetActive(false);
+
+        return new ProjView
+        {
+            go = go,
+            kind = kind,
+            interp = new RemoteInterpState(cfg.snapshotBufferCapacity),
+            originalScale = go.transform.localScale,
+            scaleToServer = scaleToServer,
+            trails = trails,
+            particles = particles
+        };
+    }
+
+    private ProjView AcquireProjectile(ProjectileKind kind, Vector3 pos)
+    {
+        SimpleObjectPool<ProjView> pool = GetProjectilePool(kind);
+        if (pool == null) return null;
+        ProjView v = pool.Get();
+        if (v == null || v.go == null) return null;
+
+        v.go.transform.SetPositionAndRotation(pos, Quaternion.identity);
+        v.go.transform.localScale = v.originalScale;
+        if (v.interp != null) v.interp.ClearForReconnect();
+        v.go.SetActive(true);
+
+        // 재사용 시 직전 투사체의 TrailRenderer 잔상과 ParticleSystem 잔여 입자를 완벽히 비웁니다.
+        if (v.trails != null)
+        {
+            for (int i = 0; i < v.trails.Length; i++)
+            {
+                if (v.trails[i] != null) v.trails[i].Clear();
+            }
+        }
+        if (v.particles != null)
+        {
+            for (int i = 0; i < v.particles.Length; i++)
+            {
+                ParticleSystem ps = v.particles[i];
+                if (ps == null) continue;
+                ps.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+                ps.Clear(false);
+                ps.Play(false);
+            }
+        }
+        return v;
+    }
+
+    private void ReleaseProjectile(ProjView v)
+    {
+        if (v == null || v.go == null) return;
+        if (v.particles != null)
+        {
+            for (int i = 0; i < v.particles.Length; i++)
+            {
+                if (v.particles[i] != null) v.particles[i].Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+            }
+        }
+        if (v.trails != null)
+        {
+            for (int i = 0; i < v.trails.Length; i++)
+            {
+                if (v.trails[i] != null) v.trails[i].Clear();
+            }
+        }
+        if (v.interp != null) v.interp.ClearForReconnect();
+        v.go.transform.localScale = v.originalScale;
+        v.go.SetActive(false);
+
+        SimpleObjectPool<ProjView> pool = GetProjectilePool(v.kind);
+        if (pool != null) pool.Release(v);
+        else Destroy(v.go);
+    }
+
+    private void ReleaseAllProjectiles()
+    {
+        foreach (KeyValuePair<long, ProjView> pair in projViews)
+        {
+            ReleaseProjectile(pair.Value);
+        }
+        projViews.Clear();
+    }
+
+    private static void DestroyProjectileView(ProjView v)
+    {
+        if (v != null && v.go != null) Destroy(v.go);
+    }
+
+    private GameObject CreateGemObject()
+    {
+        GameObject prefab = ResolveExpGemPrefab();
+        GameObject go;
+        if (prefab != null)
+        {
+            go = Instantiate(prefab, poolRoot);
+        }
+        else
+        {
+            if (sharedGemFallbackMat == null) sharedGemFallbackMat = CreateTrackedArenaMaterial(new Color(1f, 0.9f, 0.1f, 1f));
+            go = CreateSharedPrimitiveVisual(PrimitiveType.Sphere, sharedGemFallbackMat, Vector3.one * 0.5f, poolRoot);
+        }
+        go.name = "PooledExpGem";
+        gemOriginalScale = go.transform.localScale;
+        go.SetActive(false);
+        return go;
+    }
+
+    private void ReleaseGem(GameObject go)
+    {
+        if (go == null) return;
+        go.transform.localScale = gemOriginalScale;
+        go.SetActive(false);
+        if (gemPool != null) gemPool.Release(go);
+        else Destroy(go);
+    }
+
+    private static void DestroyGemObject(GameObject go)
+    {
+        if (go != null) Destroy(go);
+    }
+
+    private Material GetSharedProjectileMaterial(ProjectileKind kind)
+    {
+        if (kind == ProjectileKind.Player)
+        {
+            if (sharedPlayerProjMat == null) sharedPlayerProjMat = CreateTrackedArenaMaterial(new Color(1f, 0.9f, 0.2f, 1f));
+            return sharedPlayerProjMat;
+        }
+        if (sharedEnemyProjMat == null) sharedEnemyProjMat = CreateTrackedArenaMaterial(new Color(1f, 0.2f, 0.8f, 1f));
+        return sharedEnemyProjMat;
+    }
+
+    private GameObject CreateBossProjectileFallbackPooled()
+    {
+        if (sharedBossProjCoreMat == null) sharedBossProjCoreMat = CreateTrackedArenaMaterial(new Color(1f, 0.15f, 0.45f, 1f));
+        if (sharedBossProjAuraMat == null) sharedBossProjAuraMat = CreateTrackedArenaMaterial(new Color(0.85f, 0.05f, 0.6f, 0.42f));
+
+        GameObject root = CreateSharedPrimitiveVisual(PrimitiveType.Sphere, sharedBossProjCoreMat, Vector3.one, poolRoot);
+        GameObject aura = CreateSharedPrimitiveVisual(PrimitiveType.Sphere, sharedBossProjAuraMat, Vector3.one * 1.45f, root.transform);
+        aura.name = "Aura";
+        aura.transform.localPosition = Vector3.zero;
+        return root;
+    }
+
+    private static GameObject CreateSharedPrimitiveVisual(PrimitiveType type, Material sharedMat, Vector3 scale, Transform parent)
+    {
+        GameObject go = GameObject.CreatePrimitive(type);
+        Collider col = go.GetComponent<Collider>(); if (col != null) Destroy(col);
+        if (parent != null) go.transform.SetParent(parent, false);
+        go.transform.localScale = scale;
+        Renderer rend = go.GetComponent<Renderer>();
+        if (rend != null)
+        {
+            rend.sharedMaterial = sharedMat;
+            rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            rend.receiveShadows = false;
+        }
+        return go;
     }
 
     // ===== 엔티티 생성 내부 도우미 =====
@@ -1976,17 +2257,6 @@ public class ArenaManager : MonoBehaviour
         }
         bossView = null;
         return false;
-    }
-
-    private GameObject CreateBossProjectileFallback(Vector3 pos, out Material coreMat, out Material auraMat)
-    {
-        GameObject root = CreatePrimitiveVisual(PrimitiveType.Sphere, new Color(1f, 0.15f, 0.45f, 1f), Vector3.one, out coreMat);
-        root.transform.position = pos;
-        GameObject aura = CreatePrimitiveVisual(PrimitiveType.Sphere, new Color(0.85f, 0.05f, 0.6f, 0.42f), Vector3.one * 1.45f, out auraMat);
-        aura.name = "Aura";
-        aura.transform.SetParent(root.transform, false);
-        aura.transform.localPosition = Vector3.zero;
-        return root;
     }
 
     // ===== 머티리얼 / 기본 도형 / 리소스 정리 도우미 =====

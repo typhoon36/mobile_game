@@ -1,9 +1,13 @@
 // ===== 이 스크립트가 가져다 쓸 도구(라이브러리) 목록입니다 =====
-using System.Collections;           // 코루틴(기다렸다가 이어서 실행하는 기능)에 필요합니다.
+using System;                       // Action 대리자 도구입니다.
+using System.Collections;           // 코루틴(피격 플래시용)에 필요합니다.
 using System.Collections.Generic;   // Dictionary(사전), List(목록) 도구입니다.
 using UnityEngine;                  // 유니티의 기본 도구입니다.
+using UnityEngine.SceneManagement;  // 씬 언로드 시 활성 VFX 를 자동 반납하는 도구입니다.
 
-// 전투 파티클 이펙트, 카메라 흔들림, 피격 플래시를 전담하는 싱글톤입니다. (씬이 바뀌어도 사라지지 않습니다)
+// [23단계 풀링 고도화] 전투 파티클 이펙트, 카메라 흔들림, 피격 플래시를 전담하는 싱글톤입니다.
+// 프리팹 VFX, 폴백 Burst 파티클, 원형 파동(VfxFade)을 모두 SimpleObjectPool 로 재사용하여
+// 전투 중 Instantiate/Destroy 및 프레임 루프 내 GC 스파이크를 차단합니다.
 public class BattleVFXManager : MonoBehaviour
 {
     public static BattleVFXManager Instance { get; private set; } // 게임 전체에서 딱 하나만 존재합니다.
@@ -14,18 +18,26 @@ public class BattleVFXManager : MonoBehaviour
     [SerializeField] private bool enableShake = true;     // 끄면 카메라가 흔들리지 않습니다.
     [SerializeField] private bool enableHitFlash = true;  // 끄면 피격 플래시가 없습니다.
 
-    // ===== 파티클 프리팹 슬롯 (비워 두면 코드가 기본 이펙트를 만듭니다) =====
-    [Header("파티클 프리팹 (비워 두면 기본 이펙트)")]
-    [SerializeField] private GameObject muzzleFlashPrefab;   // 투사체 발사 불꽃입니다.
-    [SerializeField] private GameObject hitImpactPrefab;     // 투사체 소멸/적중 스파크입니다.
-    [SerializeField] private GameObject explosionPrefab;     // 캡슐/드론 폭발입니다.
-    [SerializeField] private GameObject meteorImpactPrefab;  // 유성 폭발입니다.
-    [SerializeField] private GameObject bossEnragePrefab;    // 보스 광폭화 오라입니다.
-    [SerializeField] private GameObject bossMuzzlePrefab;       // 보스 에너지탄 발사 불꽃입니다.
-    [SerializeField] private GameObject bossChargeImpactPrefab; // 보스 돌진 종료 충격파/폭발입니다.
-    [SerializeField] private GameObject gemCollectPrefab;    // 보석 획득 반짝임입니다.
-    [SerializeField] private GameObject levelUpPrefab;       // 레벨업 빛기둥입니다.
-    [SerializeField] private float defaultPrefabLifetime = 3f; // 프리팹의 재생 시간을 알 수 없을 때 지우는 시간(초)입니다.
+    // ===== 파티클 프리팹 슬롯 (비워 두면 코드가 기본 이펙트를 풀링해 만듭니다) =====
+    [Header("파티클 프리팹 (비워 두면 풀링된 기본 이펙트)")]
+    [SerializeField] private GameObject muzzleFlashPrefab;        // 투사체 발사 불꽃입니다.
+    [SerializeField] private GameObject hitImpactPrefab;          // 투사체 소멸/적중 스파크입니다.
+    [SerializeField] private GameObject explosionPrefab;          // 캡슐/드론 폭발입니다.
+    [SerializeField] private GameObject meteorImpactPrefab;       // 유성 폭발입니다.
+    [SerializeField] private GameObject bossEnragePrefab;         // 보스 광폭화 오라입니다.
+    [SerializeField] private GameObject bossMuzzlePrefab;         // 보스 에너지탄 발사 불꽃입니다.
+    [SerializeField] private GameObject bossChargeImpactPrefab;   // 보스 돌진 종료 충격파/폭발입니다.
+    [SerializeField] private GameObject gemCollectPrefab;         // 보석 획득 반짝임입니다.
+    [SerializeField] private GameObject levelUpPrefab;            // 레벨업 빛기둥입니다.
+    [SerializeField] private float defaultPrefabLifetime = 3f;    // 프리팹의 재생 시간을 알 수 없을 때 회수하는 시간(초)입니다.
+
+    // ===== [23단계] VFX 오브젝트 풀 크기 설정 =====
+    [Header("VFX 오브젝트 풀 설정 (23단계)")]
+    [SerializeField] private int fallbackBurstPrewarm = 16;       // 폴백 파티클 사전 생성 개수입니다.
+    [SerializeField] private int fallbackBurstMaxSize = 48;       // 폴백 파티클 최대 보관 개수입니다.
+    [SerializeField] private int fallbackRingPrewarm = 8;         // 원형 파동/빛기둥 사전 생성 개수입니다.
+    [SerializeField] private int fallbackRingMaxSize = 24;        // 원형 파동/빛기둥 최대 보관 개수입니다.
+    [SerializeField] private int prefabVfxMaxSize = 32;           // 프리팹 1종당 최대 보관 개수입니다.
 
     // ===== 카메라 셰이크 설정 =====
     [Header("카메라 셰이크")]
@@ -40,15 +52,59 @@ public class BattleVFXManager : MonoBehaviour
     [SerializeField] private float flashDuration = 0.1f;      // 반짝이는 시간(초)입니다.
     [SerializeField] private float flashStrength = 0.75f;     // 색이 얼마나 진해지는지입니다. (0~1)
 
+    // ===== 풀링 래퍼 및 Zero-GC 활성 추적 구조체 =====
+    private sealed class PooledPrefabVfx
+    {
+        public GameObject go;
+        public GameObject prefabKey;
+        public ParticleSystem[] particles;
+        public TrailRenderer[] trails;
+        public Vector3 originalScale;
+        public float cachedLifetime;
+    }
+
+    private sealed class PooledBurstVfx
+    {
+        public GameObject go;
+        public ParticleSystem ps;
+        public ParticleSystemRenderer psr;
+    }
+
+    private struct ActivePrefabEntry
+    {
+        public PooledPrefabVfx item;
+        public float releaseTime;
+    }
+
+    private struct ActiveBurstEntry
+    {
+        public PooledBurstVfx item;
+        public float releaseTime;
+    }
+
     // ===== 내부 변수 =====
     private float trauma = 0f;                                // 지금 쌓여 있는 흔들림 양입니다. (0~1)
     private float noiseSeed = 0f;                             // 흔들림 무작위 값의 씨앗입니다.
     private Material particleMat;                             // 폴백 파티클에 공용으로 쓰는 머티리얼입니다.
     private Texture2D softDot;                                // 둥근 점 모양 텍스처입니다.
+    private Gradient cachedFadeGradient;                      // 폴백 파티클 공용 페이드 그라데이션입니다. (1회 할당)
+    private ParticleSystem.MinMaxCurve cachedSizeDecayCurve;  // 폴백 파티클 공용 크기 감소 커브입니다. (1회 할당)
+    private readonly ParticleSystem.Burst[] reusableBurstArray = new ParticleSystem.Burst[1]; // 매 버스트 재사용 배열 (GC 0)
+
+    private Transform vfxPoolRoot;                            // 비활성·활성 풀링 VFX 를 깔끔하게 묶는 부모입니다.
+    private readonly Dictionary<GameObject, SimpleObjectPool<PooledPrefabVfx>> prefabPools = new Dictionary<GameObject, SimpleObjectPool<PooledPrefabVfx>>();
+    private SimpleObjectPool<PooledBurstVfx> fallbackBurstPool;
+    private SimpleObjectPool<VfxFade> fallbackRingPool;
+    private Action<VfxFade> returnRingDelegate;               // 매번 람다 클로저를 만들지 않도록 1회 캐싱한 반납 콜백입니다.
+
+    private readonly List<ActivePrefabEntry> activePrefabs = new List<ActivePrefabEntry>(32);
+    private readonly List<ActiveBurstEntry> activeBursts = new List<ActiveBurstEntry>(32);
+    private readonly List<VfxFade> activeRings = new List<VfxFade>(16);
+
     private readonly Dictionary<string, float> lastPlay = new Dictionary<string, float>(); // 이펙트 종류별 마지막 재생 시각입니다.
     private readonly Dictionary<EntityId, float> flashEnd = new Dictionary<EntityId, float>(); // 플래시 중인 오브젝트의 끝 시각입니다.
 
-    public Vector3 ShakeOffset { get; private set; }          // NetworkManager 가 카메라 위치에 더하는 흔들림 값입니다.
+    public Vector3 ShakeOffset { get; private set; }          // ArenaManager 가 카메라 위치에 더하는 흔들림 값입니다.
 
     // ===== 초기화 =====
     private void Awake()
@@ -56,12 +112,81 @@ public class BattleVFXManager : MonoBehaviour
         if (Instance != null && Instance != this) { Destroy(gameObject); return; } // 이미 있으면 중복이니 없앱니다.
         Instance = this;                         // 내가 유일한 담당자입니다.
         DontDestroyOnLoad(gameObject);           // 씬이 바뀌어도 사라지지 않게 합니다.
-        noiseSeed = Random.Range(0f, 100f);      // 흔들림 무작위 씨앗을 정합니다.
+        noiseSeed = UnityEngine.Random.Range(0f, 100f); // 흔들림 무작위 씨앗을 정합니다.
+
+        InitializeSharedCurves();
+        InitializePools();
+        SceneManager.sceneUnloaded += OnSceneUnloaded;
     }
 
     private void OnDestroy()
     {
+        SceneManager.sceneUnloaded -= OnSceneUnloaded;
         if (Instance == this) Instance = null;   // 사라질 때 등록을 지웁니다.
+
+        ReleaseAllActiveVfx();
+        foreach (KeyValuePair<GameObject, SimpleObjectPool<PooledPrefabVfx>> pair in prefabPools)
+        {
+            if (pair.Value != null) pair.Value.Clear();
+        }
+        prefabPools.Clear();
+        if (fallbackBurstPool != null) { fallbackBurstPool.Clear(); fallbackBurstPool = null; }
+        if (fallbackRingPool != null) { fallbackRingPool.Clear(); fallbackRingPool = null; }
+
+        if (particleMat != null) { Destroy(particleMat); particleMat = null; }
+        if (softDot != null) { Destroy(softDot); softDot = null; }
+    }
+
+    private void OnSceneUnloaded(Scene unloadedScene)
+    {
+        // 씬 전환 시 화면에 남아 있던 전투 이펙트를 즉시 풀로 회수합니다.
+        ReleaseAllActiveVfx();
+    }
+
+    private void InitializeSharedCurves()
+    {
+        cachedFadeGradient = new Gradient();
+        cachedFadeGradient.SetKeys(
+            new GradientColorKey[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+            new GradientAlphaKey[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0f, 1f) }
+        );
+        cachedSizeDecayCurve = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f, 1f, 0.2f));
+    }
+
+    private void InitializePools()
+    {
+        GameObject rootGo = new GameObject("VfxPoolRoot");
+        rootGo.transform.SetParent(transform, false);
+        vfxPoolRoot = rootGo.transform;
+
+        returnRingDelegate = ReturnRingToPool;
+
+        fallbackBurstPool = new SimpleObjectPool<PooledBurstVfx>(
+            createFunc: CreateFallbackBurstInstance,
+            destroyFunc: DestroyFallbackBurstInstance,
+            maxCapacity: Mathf.Max(8, fallbackBurstMaxSize),
+            initialCapacity: Mathf.Max(4, fallbackBurstPrewarm)
+        );
+        fallbackBurstPool.Prewarm(fallbackBurstPrewarm);
+
+        fallbackRingPool = new SimpleObjectPool<VfxFade>(
+            createFunc: CreateFallbackRingInstance,
+            destroyFunc: DestroyFallbackRingInstance,
+            maxCapacity: Mathf.Max(4, fallbackRingMaxSize),
+            initialCapacity: Mathf.Max(2, fallbackRingPrewarm)
+        );
+        fallbackRingPool.Prewarm(fallbackRingPrewarm);
+
+        // Inspector 에 연결된 프리팹들은 시작 시 소량 Prewarm 해 전투 첫 발사 스파이크를 방지합니다.
+        PrewarmPrefabPool(muzzleFlashPrefab, 8);
+        PrewarmPrefabPool(hitImpactPrefab, 8);
+        PrewarmPrefabPool(bossMuzzlePrefab, 6);
+        PrewarmPrefabPool(gemCollectPrefab, 6);
+        PrewarmPrefabPool(explosionPrefab, 4);
+        PrewarmPrefabPool(meteorImpactPrefab, 3);
+        PrewarmPrefabPool(bossEnragePrefab, 2);
+        PrewarmPrefabPool(bossChargeImpactPrefab, 2);
+        PrewarmPrefabPool(levelUpPrefab, 2);
     }
 
     // 없으면 새로 만들어 주는 도우미입니다. (씬에 배치해 두지 않았을 때 NetworkManager 가 부릅니다)
@@ -85,15 +210,68 @@ public class BattleVFXManager : MonoBehaviour
     public static void ShakeNear(Vector3 p) { if (Instance != null) Instance.ShakeByDistance(p); }
     public static void Flash(GameObject go, Color c) { if (Instance != null) Instance.FlashRenderers(go, c); }
     public static void ResetShake() { if (Instance != null) { Instance.trauma = 0f; Instance.ShakeOffset = Vector3.zero; } }
+    public static void ClearActiveVfx() { if (Instance != null) Instance.ReleaseAllActiveVfx(); }
 
-    // ===== 카메라 셰이크 =====
+    // ===== Update: 카메라 셰이크 + Zero-GC 활성 VFX 수명 만료 회수 =====
     private void Update()
     {
+        float now = Time.time;
+
+        // 1) 수명이 끝난 프리팹 VFX 를 풀로 반납합니다. (역순 스캔, GC 0)
+        for (int i = activePrefabs.Count - 1; i >= 0; i--)
+        {
+            if (now >= activePrefabs[i].releaseTime)
+            {
+                PooledPrefabVfx item = activePrefabs[i].item;
+                int last = activePrefabs.Count - 1;
+                activePrefabs[i] = activePrefabs[last];
+                activePrefabs.RemoveAt(last);
+                ReleasePrefabVfx(item);
+            }
+        }
+
+        // 2) 수명이 끝난 폴백 파티클을 풀로 반납합니다. (역순 스캔, GC 0)
+        for (int i = activeBursts.Count - 1; i >= 0; i--)
+        {
+            if (now >= activeBursts[i].releaseTime)
+            {
+                PooledBurstVfx item = activeBursts[i].item;
+                int last = activeBursts.Count - 1;
+                activeBursts[i] = activeBursts[last];
+                activeBursts.RemoveAt(last);
+                ReleaseFallbackBurst(item);
+            }
+        }
+
+        // 3) 카메라 셰이크 갱신
         if (trauma <= 0f) { ShakeOffset = Vector3.zero; return; }       // 흔들림이 없으면 0 입니다.
         trauma = Mathf.Max(0f, trauma - traumaDecayPerSecond * Time.deltaTime); // 시간이 갈수록 가라앉습니다.
         float amp = maxShakeAmplitude * trauma * trauma;                // 세기는 제곱으로 줄어 끝이 부드럽습니다.
-        float t = Time.time * shakeFrequency;                           // 흔들림의 시간 축입니다.
+        float t = now * shakeFrequency;                                 // 흔들림의 시간 축입니다.
         ShakeOffset = new Vector3(Noise(t, 0f), Noise(t, 10f) * 0.5f, Noise(t, 20f)) * amp; // 세 방향으로 불규칙하게 흔듭니다.
+    }
+
+    // 모든 활성 이펙트를 즉시 중지·초기화하고 각 풀로 회수합니다.
+    private void ReleaseAllActiveVfx()
+    {
+        for (int i = activePrefabs.Count - 1; i >= 0; i--)
+        {
+            ReleasePrefabVfx(activePrefabs[i].item);
+        }
+        activePrefabs.Clear();
+
+        for (int i = activeBursts.Count - 1; i >= 0; i--)
+        {
+            ReleaseFallbackBurst(activeBursts[i].item);
+        }
+        activeBursts.Clear();
+
+        for (int i = activeRings.Count - 1; i >= 0; i--)
+        {
+            VfxFade ring = activeRings[i];
+            if (ring != null) ring.ForceReturnToPool();
+        }
+        activeRings.Clear();
     }
 
     private float Noise(float t, float offset)
@@ -112,12 +290,14 @@ public class BattleVFXManager : MonoBehaviour
     {
         if (NetworkManager.Instance == null) return;                    // 내 위치를 모르면 흔들지 않습니다.
         Vector3 me = NetworkManager.Instance.MyWorldPosition;           // 내 캐릭터 위치입니다.
-        float d = new Vector2(pos.x - me.x, pos.z - me.z).magnitude;    // 높이를 뺀 거리입니다.
+        float dx = pos.x - me.x;
+        float dz = pos.z - me.z;
+        float d = Mathf.Sqrt(dx * dx + dz * dz);                        // 높이를 뺀 거리입니다.
         if (d > strongShakeRadius) return;                              // 너무 멀면 흔들지 않습니다.
         AddTrauma(0.45f + 0.4f * (1f - d / strongShakeRadius));         // 가까울수록 강합니다.
     }
 
-    // ===== 이펙트 재생: 프리팹이 있으면 프리팹, 없으면 코드로 만든 기본 이펙트입니다 =====
+    // ===== 이펙트 재생: 프리팹이 있으면 풀링 프리팹, 없으면 풀링 기본 이펙트입니다 =====
     private bool Allowed(string key, float interval)
     {
         float last;
@@ -128,184 +308,374 @@ public class BattleVFXManager : MonoBehaviour
 
     private void PlayMuzzle(Vector3 p)
     {
-        if (!enableVfx || !Allowed("muzzle", 0.04f)) return;            // 꺼져 있거나 너무 잦으면 건너뜁니다.
-        if (SpawnPrefab(muzzleFlashPrefab, p)) return;                  // 프리팹이 있으면 그것을 씁니다.
-        Burst("Muzzle", p, new Color(1f, 0.95f, 0.5f, 1f), new Color(1f, 0.7f, 0.2f, 1f), 10, 3f, 6f, 0.12f, 0.25f, 0.25f, 0f, 0.1f);
+        if (!enableVfx || !Allowed("muzzle", 0.04f)) return;
+        if (SpawnPrefab(muzzleFlashPrefab, p)) return;
+        Burst(p, new Color(1f, 0.95f, 0.5f, 1f), new Color(1f, 0.7f, 0.2f, 1f), 10, 3f, 6f, 0.12f, 0.25f, 0.25f, 0f, 0.1f);
     }
 
     private void PlayImpact(Vector3 p)
     {
         if (!enableVfx || !Allowed("impact", 0.02f)) return;
         if (SpawnPrefab(hitImpactPrefab, p)) return;
-        Burst("Impact", p, new Color(1f, 0.9f, 0.4f, 1f), new Color(1f, 0.5f, 0.1f, 1f), 14, 2f, 5f, 0.1f, 0.22f, 0.3f, 0.5f, 0.1f);
+        Burst(p, new Color(1f, 0.9f, 0.4f, 1f), new Color(1f, 0.5f, 0.1f, 1f), 14, 2f, 5f, 0.1f, 0.22f, 0.3f, 0.5f, 0.1f);
     }
 
     private void PlayExplosion(Vector3 p, float radius)
     {
         if (!enableVfx) return;
         if (SpawnPrefab(explosionPrefab, p)) return;
-        float k = Mathf.Max(0.5f, radius / 2.5f);                       // 반경에 맞춘 크기 배율입니다.
-        Burst("Explosion", p, new Color(1f, 0.25f, 0.1f, 1f), new Color(1f, 0.65f, 0.1f, 1f), 40, 3f * k, 8f * k, 0.4f * k, 0.9f * k, 0.7f, -0.1f, 0.3f);
-        Ring(p, 0.5f, radius * 2f, new Color(1f, 0.45f, 0.1f, 0.7f), 0.45f); // 바닥으로 퍼지는 파동입니다.
+        float k = Mathf.Max(0.5f, radius / 2.5f);
+        Burst(p, new Color(1f, 0.25f, 0.1f, 1f), new Color(1f, 0.65f, 0.1f, 1f), 40, 3f * k, 8f * k, 0.4f * k, 0.9f * k, 0.7f, -0.1f, 0.3f);
+        Ring(p, 0.5f, radius * 2f, new Color(1f, 0.45f, 0.1f, 0.7f), 0.45f);
     }
 
     private void PlayMeteor(Vector3 p, float radius)
     {
         if (!enableVfx) return;
-        float k = Mathf.Max(0.5f, radius / 3f);                         // 서버 반경(2.5m/3.0m)에 맞춘 크기 배율입니다.
-        if (SpawnPrefab(meteorImpactPrefab, p, k)) return;              // 프리팹도 실제 반경 배율을 적용합니다.
-        Burst("MeteorFire", p, new Color(1f, 0.2f, 0.05f, 1f), new Color(1f, 0.8f, 0.2f, 1f), 70, 4f * k, 10f * k, 0.5f * k, 1.2f * k, 0.9f, -0.15f, 0.4f);
+        float k = Mathf.Max(0.5f, radius / 3f);
+        if (SpawnPrefab(meteorImpactPrefab, p, k)) return;
+        Burst(p, new Color(1f, 0.2f, 0.05f, 1f), new Color(1f, 0.8f, 0.2f, 1f), 70, 4f * k, 10f * k, 0.5f * k, 1.2f * k, 0.9f, -0.15f, 0.4f);
         Ring(p, 0.5f, radius * 2f, new Color(1f, 0.35f, 0.05f, 0.8f), 0.5f);
-        Ring(p, 0.3f, radius * 3f, new Color(1f, 0.7f, 0.2f, 0.5f), 0.7f); // 바깥으로 한 겹 더 퍼집니다.
+        Ring(p, 0.3f, radius * 3f, new Color(1f, 0.7f, 0.2f, 0.5f), 0.7f);
     }
 
     private void PlayEnrage(Vector3 p, float radius)
     {
         if (!enableVfx) return;
         if (SpawnPrefab(bossEnragePrefab, p)) return;
-        Burst("Enrage", p, new Color(1f, 0.1f, 0.1f, 1f), new Color(0.7f, 0.05f, 0.4f, 1f), 30, 1.5f, 3.5f, 0.3f, 0.7f, 0.9f, -0.25f, radius);
-        Ring(p, radius, radius * 4f, new Color(1f, 0.1f, 0.1f, 0.7f), 0.8f); // 붉은 오라 파동입니다.
+        Burst(p, new Color(1f, 0.1f, 0.1f, 1f), new Color(0.7f, 0.05f, 0.4f, 1f), 30, 1.5f, 3.5f, 0.3f, 0.7f, 0.9f, -0.25f, radius);
+        Ring(p, radius, radius * 4f, new Color(1f, 0.1f, 0.1f, 0.7f), 0.8f);
     }
 
-    // [19.1] 보스 에너지탄 발사 불꽃입니다. (프리팹 미연결 시 붉은/자주색 폴백 버스트를 씁니다)
+    // [19.1] 보스 에너지탄 발사 불꽃입니다.
     private void PlayBossMuzzle(Vector3 p)
     {
-        if (!enableVfx || !Allowed("boss_muzzle", 0.04f)) return;       // 꺼져 있거나 너무 잦으면 건너뜁니다.
-        if (SpawnPrefab(bossMuzzlePrefab, p)) return;                   // 전용 프리팹이 있으면 그것을 씁니다.
-        Burst("BossMuzzle", p, new Color(1f, 0.15f, 0.45f, 1f), new Color(0.75f, 0.05f, 0.85f, 1f), 16, 3.5f, 7.5f, 0.18f, 0.36f, 0.32f, 0f, 0.25f);
+        if (!enableVfx || !Allowed("boss_muzzle", 0.04f)) return;
+        if (SpawnPrefab(bossMuzzlePrefab, p)) return;
+        Burst(p, new Color(1f, 0.15f, 0.45f, 1f), new Color(0.75f, 0.05f, 0.85f, 1f), 16, 3.5f, 7.5f, 0.18f, 0.36f, 0.32f, 0f, 0.25f);
     }
 
-    // [19.1] 보스 돌진 종료 충격파/폭발입니다. (프리팹 미연결 시 버스트 + 2중 파동 링 폴백을 씁니다)
+    // [19.1] 보스 돌진 종료 충격파/폭발입니다.
     private void PlayBossChargeImpact(Vector3 p, float radius)
     {
         if (!enableVfx) return;
-        float r = Mathf.Max(1.5f, radius);                              // 너무 작아 보이지 않게 하한을 둡니다.
-        float k = Mathf.Max(0.6f, r / 2f);                              // 보스 반경에 맞춘 크기 배율입니다.
-        if (SpawnPrefab(bossChargeImpactPrefab, p, k)) return;          // 전용 프리팹이 있으면 배율을 맞춰 씁니다.
-        Burst("BossChargeImpact", p + Vector3.up * 0.4f, new Color(1f, 0.15f, 0.1f, 1f), new Color(1f, 0.45f, 0.15f, 1f), 60, 4.5f * k, 11f * k, 0.45f * k, 1.0f * k, 0.8f, -0.15f, r * 0.4f);
-        Ring(p, r * 0.6f, r * 3.4f, new Color(1f, 0.15f, 0.1f, 0.85f), 0.45f); // 안쪽 붉은 충격파입니다.
-        Ring(p, r * 0.4f, r * 4.5f, new Color(0.9f, 0.1f, 0.45f, 0.55f), 0.65f); // 바깥쪽 자주색 잔향 파동입니다.
+        float r = Mathf.Max(1.5f, radius);
+        float k = Mathf.Max(0.6f, r / 2f);
+        if (SpawnPrefab(bossChargeImpactPrefab, p, k)) return;
+        Burst(p + Vector3.up * 0.4f, new Color(1f, 0.15f, 0.1f, 1f), new Color(1f, 0.45f, 0.15f, 1f), 60, 4.5f * k, 11f * k, 0.45f * k, 1.0f * k, 0.8f, -0.15f, r * 0.4f);
+        Ring(p, r * 0.6f, r * 3.4f, new Color(1f, 0.15f, 0.1f, 0.85f), 0.45f);
+        Ring(p, r * 0.4f, r * 4.5f, new Color(0.9f, 0.1f, 0.45f, 0.55f), 0.65f);
     }
 
     private void PlayGemCollect(Vector3 p)
     {
         if (!enableVfx || !Allowed("gem", 0.03f)) return;
         if (SpawnPrefab(gemCollectPrefab, p)) return;
-        Burst("GemCollect", p, new Color(0.4f, 1f, 1f, 1f), new Color(1f, 0.95f, 0.4f, 1f), 14, 1f, 3f, 0.08f, 0.16f, 0.5f, -0.5f, 0.3f);
+        Burst(p, new Color(0.4f, 1f, 1f, 1f), new Color(1f, 0.95f, 0.4f, 1f), 14, 1f, 3f, 0.08f, 0.16f, 0.5f, -0.5f, 0.3f);
     }
 
     private void PlayLevelUp(Vector3 p)
     {
         if (!enableVfx) return;
-        Vector3 feet = new Vector3(p.x, 0f, p.z);                       // 발밑입니다.
+        Vector3 feet = new Vector3(p.x, 0f, p.z);
         if (SpawnPrefab(levelUpPrefab, feet)) return;
-        GameObject go = new GameObject("LevelUpColumn");                // 위로 올라가는 입자 기둥입니다.
-        go.transform.position = feet + Vector3.up * 0.1f;
-        go.transform.rotation = Quaternion.Euler(-90f, 0f, 0f);         // 원뿔이 위쪽을 향하게 눕힙니다.
-        ParticleSystem ps = go.AddComponent<ParticleSystem>();
-        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear); // 설정을 바꾸기 전에 멈춥니다.
-        ParticleSystem.MainModule main = ps.main;
-        main.duration = 0.8f; main.loop = false; main.playOnAwake = false;
-        main.startLifetime = 0.9f;
-        main.startSpeed = new ParticleSystem.MinMaxCurve(3f, 5f);
-        main.startSize = new ParticleSystem.MinMaxCurve(0.12f, 0.3f);
-        main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.85f, 0.2f, 1f), new Color(0.3f, 0.95f, 1f, 1f)); // 황금과 시안 중 무작위입니다.
-        main.simulationSpace = ParticleSystemSimulationSpace.World;
-        ParticleSystem.EmissionModule em = ps.emission;
-        em.rateOverTime = 60f;                                          // 0.8초 동안 꾸준히 뿜습니다.
-        ParticleSystem.ShapeModule sh = ps.shape;
-        sh.shapeType = ParticleSystemShapeType.Cone; sh.angle = 0f; sh.radius = 0.7f; // 곧게 위로 뻗는 원뿔입니다.
-        ParticleSystem.ColorOverLifetimeModule col = ps.colorOverLifetime;
-        col.enabled = true; col.color = FadeGradient();
-        go.GetComponent<ParticleSystemRenderer>().material = GetParticleMat();
-        ps.Play();
-        Destroy(go, 2.5f);                                              // 끝나면 지웁니다.
-        GameObject beam = GameObject.CreatePrimitive(PrimitiveType.Cylinder); // 은은한 빛기둥입니다.
-        beam.name = "LevelUpBeam";
-        Collider c = beam.GetComponent<Collider>(); if (c != null) Destroy(c);
-        beam.transform.position = feet + Vector3.up * 2.5f;
-        beam.AddComponent<VfxFade>().Setup(new Vector3(1.1f, 2.5f, 1.1f), new Vector3(0.3f, 2.5f, 0.3f), new Color(1f, 0.9f, 0.4f, 0.35f), 0.8f);
-        Ring(feet, 0.5f, 3f, new Color(0.4f, 0.95f, 1f, 0.6f), 0.6f);  // 발밑 파동입니다.
+
+        // 폴백 레벨업 입자 기둥도 fallbackBurstPool 에서 꺼내 재사용합니다.
+        PooledBurstVfx colVfx = fallbackBurstPool.Get();
+        if (colVfx != null && colVfx.go != null && colVfx.ps != null)
+        {
+            colVfx.go.transform.SetPositionAndRotation(feet + Vector3.up * 0.1f, Quaternion.Euler(-90f, 0f, 0f));
+            colVfx.go.SetActive(true);
+
+            ParticleSystem ps = colVfx.ps;
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            ParticleSystem.MainModule main = ps.main;
+            main.duration = 0.8f; main.loop = false; main.playOnAwake = false;
+            main.startLifetime = 0.9f;
+            main.startSpeed = new ParticleSystem.MinMaxCurve(3f, 5f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.12f, 0.3f);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.85f, 0.2f, 1f), new Color(0.3f, 0.95f, 1f, 1f));
+            main.gravityModifier = 0f;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 80;
+
+            ParticleSystem.EmissionModule em = ps.emission;
+            em.burstCount = 0;
+            em.rateOverTime = 60f;
+
+            ParticleSystem.ShapeModule sh = ps.shape;
+            sh.shapeType = ParticleSystemShapeType.Cone; sh.angle = 0f; sh.radius = 0.7f;
+
+            ParticleSystem.ColorOverLifetimeModule col = ps.colorOverLifetime;
+            col.enabled = true; col.color = cachedFadeGradient;
+            ParticleSystem.SizeOverLifetimeModule sz = ps.sizeOverLifetime;
+            sz.enabled = false;
+
+            ps.Play();
+            activeBursts.Add(new ActiveBurstEntry { item = colVfx, releaseTime = Time.time + 2.0f });
+        }
+
+        // 은은한 빛기둥과 발밑 파동 모두 fallbackRingPool 에서 재사용합니다.
+        SpawnFadeCylinder(feet + Vector3.up * 2.5f, new Vector3(1.1f, 2.5f, 1.1f), new Vector3(0.3f, 2.5f, 0.3f), new Color(1f, 0.9f, 0.4f, 0.35f), 0.8f);
+        Ring(feet, 0.5f, 3f, new Color(0.4f, 0.95f, 1f, 0.6f), 0.6f);
     }
 
-    // 프리팹을 만들고 시간이 지나면 지웁니다. 프리팹이 없으면 false 를 돌려줍니다.
+    // ===== 프리팹 VFX 풀 관리 =====
+    private void PrewarmPrefabPool(GameObject prefab, int count)
+    {
+        if (prefab == null) return;
+        SimpleObjectPool<PooledPrefabVfx> pool = GetOrCreatePrefabPool(prefab);
+        pool.Prewarm(count);
+    }
+
+    private SimpleObjectPool<PooledPrefabVfx> GetOrCreatePrefabPool(GameObject prefab)
+    {
+        SimpleObjectPool<PooledPrefabVfx> pool;
+        if (!prefabPools.TryGetValue(prefab, out pool))
+        {
+            GameObject capturedPrefab = prefab;
+            pool = new SimpleObjectPool<PooledPrefabVfx>(
+                createFunc: () => CreatePrefabVfxInstance(capturedPrefab),
+                destroyFunc: DestroyPrefabVfxInstance,
+                maxCapacity: Mathf.Max(4, prefabVfxMaxSize),
+                initialCapacity: 8
+            );
+            prefabPools[prefab] = pool;
+        }
+        return pool;
+    }
+
+    private PooledPrefabVfx CreatePrefabVfxInstance(GameObject prefab)
+    {
+        GameObject go = Instantiate(prefab, vfxPoolRoot);
+        ParticleSystem[] psList = go.GetComponentsInChildren<ParticleSystem>(true);
+        TrailRenderer[] trList = go.GetComponentsInChildren<TrailRenderer>(true);
+        for (int i = 0; i < psList.Length; i++)
+        {
+            if (psList[i] != null) psList[i].Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        }
+        go.SetActive(false);
+
+        return new PooledPrefabVfx
+        {
+            go = go,
+            prefabKey = prefab,
+            particles = psList,
+            trails = trList,
+            originalScale = go.transform.localScale,
+            cachedLifetime = ComputeLifetime(psList)
+        };
+    }
+
+    private static void DestroyPrefabVfxInstance(PooledPrefabVfx item)
+    {
+        if (item != null && item.go != null) Destroy(item.go);
+    }
+
+    // 프리팹 풀에서 이펙트를 꺼내 이전 파티클·트레일·스케일을 완벽히 초기화한 뒤 재생합니다.
     private bool SpawnPrefab(GameObject prefab, Vector3 pos, float scale = 1f)
     {
-        if (prefab == null) return false;                               // 없으면 폴백을 쓰라고 알립니다.
-        GameObject go = Instantiate(prefab, pos, Quaternion.identity);
-        if (scale > 0.01f && Mathf.Abs(scale - 1f) > 0.001f) go.transform.localScale *= scale; // 서버 반경 배율을 적용합니다.
-        Destroy(go, GetLifetime(go));                                   // 재생이 끝날 즈음 지웁니다.
+        if (prefab == null) return false;
+        SimpleObjectPool<PooledPrefabVfx> pool = GetOrCreatePrefabPool(prefab);
+        PooledPrefabVfx item = pool.Get();
+        if (item == null || item.go == null) return false;
+
+        float safeScale = scale > 0.01f ? scale : 1f;
+        item.go.transform.SetPositionAndRotation(pos, Quaternion.identity);
+        item.go.transform.localScale = item.originalScale * safeScale;
+        item.go.SetActive(true);
+
+        // 재사용 시 이전 잔여 트레일과 파티클을 완전히 지우고 처음부터 재생합니다.
+        for (int i = 0; i < item.trails.Length; i++)
+        {
+            if (item.trails[i] != null) item.trails[i].Clear();
+        }
+        for (int i = 0; i < item.particles.Length; i++)
+        {
+            ParticleSystem ps = item.particles[i];
+            if (ps == null) continue;
+            ps.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+            ps.Clear(false);
+            ps.Play(false);
+        }
+
+        activePrefabs.Add(new ActivePrefabEntry { item = item, releaseTime = Time.time + item.cachedLifetime });
         return true;
     }
 
-    private float GetLifetime(GameObject go)
+    private void ReleasePrefabVfx(PooledPrefabVfx item)
+    {
+        if (item == null || item.go == null) return;
+        for (int i = 0; i < item.particles.Length; i++)
+        {
+            if (item.particles[i] != null) item.particles[i].Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+        }
+        for (int i = 0; i < item.trails.Length; i++)
+        {
+            if (item.trails[i] != null) item.trails[i].Clear();
+        }
+        item.go.transform.localScale = item.originalScale;
+        item.go.SetActive(false);
+
+        SimpleObjectPool<PooledPrefabVfx> pool;
+        if (item.prefabKey != null && prefabPools.TryGetValue(item.prefabKey, out pool))
+        {
+            pool.Release(item);
+        }
+        else
+        {
+            Destroy(item.go);
+        }
+    }
+
+    private float ComputeLifetime(ParticleSystem[] psList)
     {
         float best = 0f;
-        foreach (ParticleSystem ps in go.GetComponentsInChildren<ParticleSystem>())
+        for (int i = 0; i < psList.Length; i++)
         {
-            ParticleSystem.MainModule m = ps.main;
-            best = Mathf.Max(best, m.duration + m.startLifetime.constantMax); // 가장 오래 사는 입자를 기준으로 삼습니다.
+            if (psList[i] == null) continue;
+            ParticleSystem.MainModule m = psList[i].main;
+            best = Mathf.Max(best, m.duration + m.startLifetime.constantMax);
         }
-        return best > 0.1f ? best + 0.5f : defaultPrefabLifetime;       // 알 수 없으면 기본 시간을 씁니다.
+        return best > 0.1f ? best + 0.35f : defaultPrefabLifetime;
     }
 
-    // ===== 폴백 이펙트 만들기 =====
-    // 한 번에 터지는 입자 이펙트를 코드로 만듭니다.
-    private void Burst(string name, Vector3 pos, Color a, Color b, int count, float speedMin, float speedMax,
+    // ===== 폴백 파티클 풀 관리 (GC 0) =====
+    private PooledBurstVfx CreateFallbackBurstInstance()
+    {
+        GameObject go = new GameObject("PooledFallbackBurst");
+        go.transform.SetParent(vfxPoolRoot, false);
+        ParticleSystem ps = go.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+        ParticleSystemRenderer psr = go.GetComponent<ParticleSystemRenderer>();
+        if (psr != null)
+        {
+            psr.sharedMaterial = GetParticleMat();
+            psr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            psr.receiveShadows = false;
+        }
+        go.SetActive(false);
+
+        return new PooledBurstVfx { go = go, ps = ps, psr = psr };
+    }
+
+    private static void DestroyFallbackBurstInstance(PooledBurstVfx item)
+    {
+        if (item != null && item.go != null) Destroy(item.go);
+    }
+
+    private void ReleaseFallbackBurst(PooledBurstVfx item)
+    {
+        if (item == null || item.go == null) return;
+        if (item.ps != null) item.ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        item.go.SetActive(false);
+        if (fallbackBurstPool != null) fallbackBurstPool.Release(item);
+        else Destroy(item.go);
+    }
+
+    // 한 번에 터지는 폴백 입자 이펙트를 풀에서 꺼내 재사용합니다. (매 호출 할당 0 B)
+    private void Burst(Vector3 pos, Color a, Color b, int count, float speedMin, float speedMax,
                        float sizeMin, float sizeMax, float life, float gravity, float shapeRadius)
     {
-        GameObject go = new GameObject(name);                           // 이펙트 오브젝트입니다.
-        go.transform.position = pos;
-        ParticleSystem ps = go.AddComponent<ParticleSystem>();          // 입자 시스템을 붙입니다.
-        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear); // 설정을 바꾸기 전에 멈춥니다.
+        if (fallbackBurstPool == null) return;
+        PooledBurstVfx item = fallbackBurstPool.Get();
+        if (item == null || item.go == null || item.ps == null) return;
+
+        item.go.transform.SetPositionAndRotation(pos, Quaternion.identity);
+        item.go.SetActive(true);
+
+        ParticleSystem ps = item.ps;
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
         ParticleSystem.MainModule main = ps.main;
-        main.duration = 0.5f; main.loop = false; main.playOnAwake = false; // 한 번만 재생합니다.
-        main.startLifetime = life;                                      // 입자 수명입니다.
+        main.duration = 0.5f; main.loop = false; main.playOnAwake = false;
+        main.startLifetime = life;
         main.startSpeed = new ParticleSystem.MinMaxCurve(speedMin, speedMax);
         main.startSize = new ParticleSystem.MinMaxCurve(sizeMin, sizeMax);
-        main.startColor = new ParticleSystem.MinMaxGradient(a, b);      // 두 색 사이 무작위입니다.
-        main.gravityModifier = gravity;                                 // 양수면 떨어지고 음수면 떠오릅니다.
+        main.startColor = new ParticleSystem.MinMaxGradient(a, b);
+        main.gravityModifier = gravity;
         main.simulationSpace = ParticleSystemSimulationSpace.World;
         main.maxParticles = count + 10;
+
         ParticleSystem.EmissionModule em = ps.emission;
         em.rateOverTime = 0f;
-        em.SetBursts(new ParticleSystem.Burst[] { new ParticleSystem.Burst(0f, (short)count) }); // 시작하자마자 한꺼번에 터집니다.
+        reusableBurstArray[0] = new ParticleSystem.Burst(0f, (short)count);
+        em.SetBursts(reusableBurstArray);
+
         ParticleSystem.ShapeModule sh = ps.shape;
-        sh.shapeType = ParticleSystemShapeType.Sphere; sh.radius = Mathf.Max(0.01f, shapeRadius); // 구 모양으로 퍼집니다.
+        sh.shapeType = ParticleSystemShapeType.Sphere;
+        sh.radius = Mathf.Max(0.01f, shapeRadius);
+
         ParticleSystem.ColorOverLifetimeModule col = ps.colorOverLifetime;
-        col.enabled = true; col.color = FadeGradient();                 // 점점 투명해집니다.
+        col.enabled = true; col.color = cachedFadeGradient;
+
         ParticleSystem.SizeOverLifetimeModule sz = ps.sizeOverLifetime;
-        sz.enabled = true; sz.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f, 1f, 0.2f)); // 점점 작아집니다.
-        go.GetComponent<ParticleSystemRenderer>().material = GetParticleMat();
+        sz.enabled = true; sz.size = cachedSizeDecayCurve;
+
         ps.Play();
-        Destroy(go, life + 1f);                                         // 끝나면 지웁니다.
+        activeBursts.Add(new ActiveBurstEntry { item = item, releaseTime = Time.time + life + 0.5f });
     }
 
-    // 바닥으로 퍼져 나가며 사라지는 원형 파동을 만듭니다.
+    // ===== 폴백 원형 파동 / 빛기둥(VfxFade) 풀 관리 =====
+    private VfxFade CreateFallbackRingInstance()
+    {
+        GameObject ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        ring.name = "PooledVfxRing";
+        Collider c = ring.GetComponent<Collider>(); if (c != null) Destroy(c);
+        ring.transform.SetParent(vfxPoolRoot, false);
+        Renderer rend = ring.GetComponent<Renderer>();
+        if (rend != null)
+        {
+            rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            rend.receiveShadows = false;
+        }
+        VfxFade fade = ring.AddComponent<VfxFade>();
+        fade.InitializePooled();
+        ring.SetActive(false);
+        return fade;
+    }
+
+    private static void DestroyFallbackRingInstance(VfxFade fade)
+    {
+        if (fade != null && fade.gameObject != null) Destroy(fade.gameObject);
+    }
+
+    private void ReturnRingToPool(VfxFade fade)
+    {
+        if (fade == null) return;
+        activeRings.Remove(fade);
+        if (fallbackRingPool != null) fallbackRingPool.Release(fade);
+        else if (fade.gameObject != null) Destroy(fade.gameObject);
+    }
+
     private void Ring(Vector3 pos, float startDiameter, float endDiameter, Color color, float duration)
     {
-        GameObject ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder); // 납작한 원판을 씁니다.
-        ring.name = "VfxRing";
-        Collider c = ring.GetComponent<Collider>(); if (c != null) Destroy(c); // 판정은 필요 없습니다.
-        ring.transform.position = new Vector3(pos.x, 0.05f, pos.z);
-        ring.AddComponent<VfxFade>().Setup(new Vector3(startDiameter, 0.01f, startDiameter), new Vector3(endDiameter, 0.01f, endDiameter), color, duration);
+        SpawnFadeCylinder(
+            new Vector3(pos.x, 0.05f, pos.z),
+            new Vector3(startDiameter, 0.01f, startDiameter),
+            new Vector3(endDiameter, 0.01f, endDiameter),
+            color,
+            duration
+        );
     }
 
-    private static Gradient FadeGradient()
+    private void SpawnFadeCylinder(Vector3 pos, Vector3 fromScale, Vector3 toScale, Color color, float duration)
     {
-        Gradient g = new Gradient();
-        g.SetKeys(new GradientColorKey[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
-                  new GradientAlphaKey[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0f, 1f) }); // 1 에서 0 으로 투명해집니다.
-        return g;
+        if (fallbackRingPool == null) return;
+        VfxFade fade = fallbackRingPool.Get();
+        if (fade == null) return;
+        activeRings.Add(fade);
+        fade.PlayPooled(pos, fromScale, toScale, color, duration, returnRingDelegate);
     }
 
     private Material GetParticleMat()
     {
-        if (particleMat != null) return particleMat;                    // 이미 만들었다면 재사용합니다.
-        Shader sh = Shader.Find("Sprites/Default");                     // 어떤 렌더 파이프라인에서도 투명도가 되는 셰이더입니다.
+        if (particleMat != null) return particleMat;
+        Shader sh = Shader.Find("Sprites/Default");
         particleMat = new Material(sh != null ? sh : Shader.Find("Standard"));
         if (softDot == null) softDot = MakeSoftDot();
-        particleMat.mainTexture = softDot;                              // 둥근 점 모양을 씌웁니다.
+        particleMat.mainTexture = softDot;
         return particleMat;
     }
 
@@ -316,10 +686,10 @@ public class BattleVFXManager : MonoBehaviour
         for (int y = 0; y < n; y++)
             for (int x = 0; x < n; x++)
             {
-                float d = Vector2.Distance(new Vector2(x, y), new Vector2(n * 0.5f, n * 0.5f)) / (n * 0.5f); // 중심에서의 거리(0~1)입니다.
-                t.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.Clamp01(1f - d))); // 가장자리로 갈수록 투명합니다.
+                float d = Vector2.Distance(new Vector2(x, y), new Vector2(n * 0.5f, n * 0.5f)) / (n * 0.5f);
+                t.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.Clamp01(1f - d)));
             }
-        t.Apply();
+        t.Apply(false, true);
         return t;
     }
 
@@ -336,39 +706,39 @@ public class BattleVFXManager : MonoBehaviour
 
     private void FlashRenderers(GameObject go, Color color)
     {
-        if (!enableHitFlash || go == null) return;                      // 꺼져 있거나 대상이 없으면 끝냅니다.
+        if (!enableHitFlash || go == null) return;
         EntityId id = go.GetEntityId();
-        bool already = flashEnd.ContainsKey(id);                        // 이미 반짝이는 중인지 확인합니다.
-        flashEnd[id] = Time.time + flashDuration;                       // 끝나는 시각을 새로 늘립니다.
-        if (!already) StartCoroutine(FlashRoutine(go, id, color));      // 처음일 때만 코루틴을 시작합니다.
+        bool already = flashEnd.ContainsKey(id);
+        flashEnd[id] = Time.time + flashDuration;
+        if (!already) StartCoroutine(FlashRoutine(go, id, color));
     }
 
     private IEnumerator FlashRoutine(GameObject go, EntityId id, Color color)
     {
         List<FlashData> list = new List<FlashData>();
-        foreach (Renderer r in go.GetComponentsInChildren<Renderer>())  // 모델의 모든 그리기 도구를 모읍니다.
+        foreach (Renderer r in go.GetComponentsInChildren<Renderer>())
         {
-            if (r == null || !r.enabled || r is ParticleSystemRenderer || r is LineRenderer) continue; // 이펙트/선은 제외합니다.
-            Material m = r.material;                                    // 이 렌더러만의 사본입니다.
+            if (r == null || !r.enabled || r is ParticleSystemRenderer || r is LineRenderer) continue;
+            Material m = r.material;
             FlashData d = new FlashData { mat = m };
             d.colorProp = m.HasProperty("_BaseColor") ? "_BaseColor" : (m.HasProperty("_Color") ? "_Color" : null);
             if (d.colorProp != null)
             {
-                d.origColor = m.GetColor(d.colorProp);                  // 원래 색을 기억합니다.
-                m.SetColor(d.colorProp, Color.Lerp(d.origColor, color, flashStrength)); // 플래시 색으로 밉니다.
+                d.origColor = m.GetColor(d.colorProp);
+                m.SetColor(d.colorProp, Color.Lerp(d.origColor, color, flashStrength));
             }
             if (m.HasProperty("_EmissionColor"))
             {
                 d.hasEmission = true;
-                d.origEmission = m.GetColor("_EmissionColor");          // 원래 Emission 을 기억합니다.
+                d.origEmission = m.GetColor("_EmissionColor");
                 d.emissionWasOn = m.IsKeywordEnabled("_EMISSION");
-                m.EnableKeyword("_EMISSION");                           // 흰 모델도 번쩍이게 빛을 더합니다.
+                m.EnableKeyword("_EMISSION");
                 m.SetColor("_EmissionColor", color * 0.8f);
             }
             list.Add(d);
         }
-        while (go != null && flashEnd.ContainsKey(id) && Time.time < flashEnd[id]) yield return null; // 끝 시각까지 기다립니다.
-        foreach (FlashData d in list)                                   // 원래대로 되돌립니다.
+        while (go != null && flashEnd.ContainsKey(id) && Time.time < flashEnd[id]) yield return null;
+        foreach (FlashData d in list)
         {
             if (d.mat == null) continue;
             if (d.colorProp != null) d.mat.SetColor(d.colorProp, d.origColor);
@@ -378,41 +748,106 @@ public class BattleVFXManager : MonoBehaviour
                 if (!d.emissionWasOn) d.mat.DisableKeyword("_EMISSION");
             }
         }
-        flashEnd.Remove(id);                                            // 기록을 지웁니다.
+        flashEnd.Remove(id);
     }
 }
 
-// 시간이 지나며 커지고(또는 작아지고) 투명해지다 스스로 사라지는 도형 효과입니다. (원형 파동, 빛기둥용)
+// [23단계 풀링 고도화] 시간이 지나며 커지고(또는 작아지고) 투명해지다 풀로 자동 반납되는 도형 효과입니다. (원형 파동, 빛기둥용)
 public class VfxFade : MonoBehaviour
 {
     private Vector3 fromScale, toScale; // 처음 크기와 끝 크기입니다.
     private Color baseColor;            // 처음 색입니다.
     private float duration, age;        // 지속 시간과 지금까지 흐른 시간입니다.
-    private Material mat;               // 이 효과 전용 머티리얼입니다.
+    private Material mat;               // 이 효과 전용 머티리얼입니다. (1회 생성 후 재사용)
+    private Action<VfxFade> onComplete; // 완료 시 풀로 반납하는 콜백입니다.
+    private bool isPooled;              // 풀링 객체인지 여부입니다.
+    private bool isPlaying;             // 현재 재생 중인지 여부입니다.
 
+    // 풀 생성 시 1회 호출해 전용 머티리얼을 준비합니다.
+    public void InitializePooled()
+    {
+        isPooled = true;
+        EnsureMaterial();
+    }
+
+    // 풀에서 꺼내 재사용할 때 위치·스케일·색·알파·경과시간을 완전히 초기화합니다.
+    public void PlayPooled(Vector3 pos, Vector3 from, Vector3 to, Color color, float seconds, Action<VfxFade> releaseCallback)
+    {
+        isPooled = true;
+        onComplete = releaseCallback;
+        EnsureMaterial();
+
+        fromScale = from;
+        toScale = to;
+        baseColor = color;
+        duration = Mathf.Max(0.05f, seconds);
+        age = 0f;
+        isPlaying = true;
+
+        transform.SetPositionAndRotation(pos, Quaternion.identity);
+        transform.localScale = from;
+        if (mat != null) mat.color = color;
+        gameObject.SetActive(true);
+    }
+
+    // 씬 전환 등으로 강제 회수될 때 호출합니다.
+    public void ForceReturnToPool()
+    {
+        if (!isPlaying) return;
+        CompleteAndReturn();
+    }
+
+    // 기존 비풀링 호출 호환용입니다.
     public void Setup(Vector3 from, Vector3 to, Color color, float seconds)
     {
+        isPooled = false;
+        onComplete = null;
+        EnsureMaterial();
         fromScale = from; toScale = to; baseColor = color; duration = Mathf.Max(0.05f, seconds);
-        transform.localScale = from;                                    // 처음 크기로 시작합니다.
+        age = 0f; isPlaying = true;
+        transform.localScale = from;
+        if (mat != null) mat.color = color;
+    }
+
+    private void EnsureMaterial()
+    {
+        if (mat != null) return;
         Shader sh = Shader.Find("Sprites/Default");
         mat = new Material(sh != null ? sh : Shader.Find("Standard"));
-        mat.color = color;
         Renderer r = GetComponent<Renderer>();
-        if (r != null) r.material = mat;                                // 머티리얼을 적용합니다.
+        if (r != null) r.sharedMaterial = mat;
     }
 
     private void Update()
     {
+        if (!isPlaying) return;
         age += Time.deltaTime;
-        float t = Mathf.Clamp01(age / duration);                        // 0(시작) ~ 1(끝)입니다.
-        transform.localScale = Vector3.Lerp(fromScale, toScale, 1f - (1f - t) * (1f - t)); // 처음엔 빠르게 퍼집니다.
-        Color c = baseColor; c.a = baseColor.a * (1f - t);              // 점점 투명해집니다.
+        float t = Mathf.Clamp01(age / duration);
+        transform.localScale = Vector3.Lerp(fromScale, toScale, 1f - (1f - t) * (1f - t));
+        Color c = baseColor;
+        c.a = baseColor.a * (1f - t);
         if (mat != null) mat.color = c;
-        if (t >= 1f) Destroy(gameObject);                               // 끝나면 사라집니다.
+        if (t >= 1f) CompleteAndReturn();
+    }
+
+    private void CompleteAndReturn()
+    {
+        isPlaying = false;
+        age = 0f;
+        if (mat != null) mat.color = Color.clear;
+        if (isPooled)
+        {
+            gameObject.SetActive(false);
+            if (onComplete != null) onComplete(this);
+        }
+        else
+        {
+            Destroy(gameObject);
+        }
     }
 
     private void OnDestroy()
     {
-        if (mat != null) Destroy(mat);                                  // 머티리얼 사본도 지웁니다.
+        if (mat != null) Destroy(mat);
     }
 }
