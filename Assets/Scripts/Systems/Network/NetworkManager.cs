@@ -172,6 +172,7 @@ public class NetworkManager : MonoBehaviour
     // ===== 내 정보 =====
     public long MyPlayerId { get; private set; } = 0;
     public bool IsLoggedIn { get; private set; } = false;
+    public PlayerProfileData PlayerProfile { get { return playerProfile; } } // [24단계] 로그인 시 동기화되는 유저 경제·장착 프로필입니다.
     public bool IsConnected { get { return websocket != null && websocket.State == WebSocketState.Open; } }
     public Vector3 MyWorldPosition
     {
@@ -255,6 +256,7 @@ public class NetworkManager : MonoBehaviour
     public event Action<IList<string>> OnLevelUpChoices;
     public event Action<MatchEnd> OnMatchEnded;
     public event Action<float, bool> OnMyDamaged; // [22단계] (피해량, 자기장 밖 여부) 를 HUD 경고 비네트에 알립니다.
+    public event Action<PlayerProfileData> OnProfileUpdated; // [24단계] 로그인/재화 갱신 시 유저 프로필 변경을 UI 에 알립니다.
 
     // ===== 입력 기록(큐) 한 칸의 양식 =====
     private sealed class InputRecord
@@ -267,6 +269,7 @@ public class NetworkManager : MonoBehaviour
 
     // ===== 내부 참조 및 네트워크 상태 변수 =====
     private ArenaManager arena;                           // 현재 인게임 씬의 월드 비주얼 담당자입니다.
+    private readonly PlayerProfileData playerProfile = new PlayerProfileData(); // [24단계] 유저 경제·인벤토리 프로필 보관함입니다.
     private string deviceId = "";
     private string sessionToken = "";
     private WebSocket websocket;
@@ -894,8 +897,15 @@ public class NetworkManager : MonoBehaviour
                 onDone(false); yield break;
             }
             MyPlayerId = loginRes.PlayerId; sessionToken = loginRes.SessionToken;
+            playerProfile.ApplyFromProto(loginRes.Profile); // [24단계] 서버 PostgreSQL 의 재화·트로피·해금·장착 정보를 동기화합니다.
             authFailed = false; IsLoggedIn = true;
-            Debug.Log("[로그인 성공] 내 플레이어 번호 = " + MyPlayerId + " / 새 토큰 수령 완료");
+            OnProfileUpdated?.Invoke(playerProfile);
+            Debug.Log("[로그인 성공] 내 플레이어 번호 = " + MyPlayerId
+                + " / 코인=" + playerProfile.Coins
+                + ", 젬=" + playerProfile.Gems
+                + ", 트로피=" + playerProfile.Trophies
+                + ", 장착=(" + playerProfile.EquippedCharacter + "/" + playerProfile.EquippedSkin + ")"
+                + ", 해금=" + playerProfile.UnlockedCount + "개");
         }
         onDone(true);
     }

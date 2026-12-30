@@ -12,6 +12,12 @@ public class LobbyUIManager : MonoBehaviour
     [SerializeField] private TextMeshProUGUI statusText;              // 로비 안내 및 오류 글자입니다.
     [SerializeField] private Button startButton;               // [매칭 시작] 버튼입니다.
 
+    [Header("경제 / 커스터마이징 표시 (24단계, 선택 연결)")]
+    [SerializeField] private TextMeshProUGUI coinsText;               // 보유 기본 재화(Coins) 표시 글자입니다. (비워 두어도 됩니다)
+    [SerializeField] private TextMeshProUGUI gemsText;                // 보유 프리미엄 재화(Gems) 표시 글자입니다. (비워 두어도 됩니다)
+    [SerializeField] private TextMeshProUGUI trophiesText;            // 보유 트로피 점수(Trophies) 표시 글자입니다. (비워 두어도 됩니다)
+    [SerializeField] private TextMeshProUGUI equippedText;            // 장착 캐릭터/스킨 표시 글자입니다. (비워 두어도 됩니다)
+
     [Header("매칭 중 오버레이 (평소에는 꺼 두세요)")]
     [SerializeField] private GameObject matchingOverlay;       // 매칭 중에 화면을 덮는 패널입니다.
     [SerializeField] private TextMeshProUGUI overlayStatusText;       // "서버에 연결 중..." 같은 진행 안내 글자입니다.
@@ -31,6 +37,8 @@ public class LobbyUIManager : MonoBehaviour
     // ===== 내부 변수 =====
     private bool wasMatchmaking = false;                       // 직전 프레임에 매칭 중이었는지 기억합니다.
     private float matchmakingStartTime = 0f;                   // 매칭을 시작한 시각입니다. (경과 시간 계산용, 일시정지 영향을 안 받게 unscaled 시간을 씁니다)
+    private NetworkManager subscribedNm;                       // OnProfileUpdated 를 구독 중인 NetworkManager 참조입니다.
+    private bool profileDisplayed = false;                     // 로비 진입 후 경제 프로필을 1회 이상 화면에 반영했는지 나타냅니다.
 
     // ===== Awake: 처음 한 번 준비합니다 =====
     private void Awake()
@@ -50,6 +58,53 @@ public class LobbyUIManager : MonoBehaviour
         }
     }
 
+    private void OnEnable() { EnsureProfileSubscribed(); }
+    private void OnDisable() { UnsubscribeProfile(); }
+    private void OnDestroy() { UnsubscribeProfile(); }
+
+    private void EnsureProfileSubscribed()
+    {
+        NetworkManager nm = NetworkManager.Instance;
+        if (nm == null) return;
+        if (subscribedNm != nm)
+        {
+            UnsubscribeProfile();
+            subscribedNm = nm;
+            subscribedNm.OnProfileUpdated += HandleProfileUpdated;
+            profileDisplayed = false;
+        }
+        if (!profileDisplayed && nm.IsLoggedIn)
+        {
+            ApplyProfileUI(nm.PlayerProfile);
+            profileDisplayed = true;
+        }
+    }
+
+    private void UnsubscribeProfile()
+    {
+        if (subscribedNm != null)
+        {
+            subscribedNm.OnProfileUpdated -= HandleProfileUpdated;
+            subscribedNm = null;
+        }
+    }
+
+    private void HandleProfileUpdated(PlayerProfileData profile)
+    {
+        ApplyProfileUI(profile);
+        profileDisplayed = true;
+    }
+
+    // [24단계] 로그인/갱신 시에만 재화·트로피·장착 텍스트를 갱신합니다. (매 프레임 문자열 GC 0)
+    private void ApplyProfileUI(PlayerProfileData profile)
+    {
+        if (profile == null) return;
+        if (coinsText != null) coinsText.text = profile.Coins.ToString("N0");
+        if (gemsText != null) gemsText.text = profile.Gems.ToString("N0");
+        if (trophiesText != null) trophiesText.text = profile.Trophies.ToString("N0");
+        if (equippedText != null) equippedText.text = profile.EquippedCharacter + " / " + profile.EquippedSkin;
+    }
+
     // ===== Update: 매 프레임 화면을 갱신합니다 =====
     private void Update()
     {
@@ -60,6 +115,7 @@ public class LobbyUIManager : MonoBehaviour
         }
 
         NetworkManager nm = NetworkManager.Instance;          // 네트워크 담당자입니다.
+        EnsureProfileSubscribed();
 
         // 네트워크 담당자가 없다면 (로비 씬을 단독으로 열었는데 NetworkManager 가 없는 경우)
         if (nm == null)
