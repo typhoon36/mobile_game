@@ -70,19 +70,25 @@ namespace GameProtocol {
             "MxISCgpleHBfYW1vdW50GAMgASgFIjIKCkNvbGxlY3RHZW0SDgoGZ2VtX2lk",
             "GAEgASgDEhQKDGNvbGxlY3Rvcl9pZBgCIAEoAyI8Cg5MZXZlbFVwQ2hvaWNl",
             "cxIYChB0YXJnZXRfcGxheWVyX2lkGAEgASgDEhAKCGNhcmRfaWRzGAIgAygJ",
-            "IlEKCVJhbmtFbnRyeRIMCgRyYW5rGAEgASgFEhEKCXBsYXllcl9pZBgCIAEo",
-            "AxIUCgxzdXJ2aXZlX3RpbWUYAyABKAISDQoFa2lsbHMYBCABKAUiQAoITWF0",
+            "In4KCVJhbmtFbnRyeRIMCgRyYW5rGAEgASgFEhEKCXBsYXllcl9pZBgCIAEo",
+            "AxIUCgxzdXJ2aXZlX3RpbWUYAyABKAISDQoFa2lsbHMYBCABKAUSEwoLY29p",
+            "bnNfZGVsdGEYBSABKAMSFgoOdHJvcGhpZXNfZGVsdGEYBiABKAMiUgoITWF0",
             "Y2hFbmQSEQoJd2lubmVyX2lkGAEgASgDEiEKCHJhbmtpbmdzGAIgAygLMg8u",
-            "Z2FtZS5SYW5rRW50cnki3wIKDVNlcnZlck1lc3NhZ2USJgoIc25hcHNob3QY",
-            "ASABKAsyEi5nYW1lLlJvb21TbmFwc2hvdEgAEiIKBWVudGVyGAIgASgLMhEu",
-            "Z2FtZS5QbGF5ZXJFbnRlckgAEiIKBWxlYXZlGAMgASgLMhEuZ2FtZS5QbGF5",
-            "ZXJMZWF2ZUgAEi4KCmNvcnJlY3Rpb24YBCABKAsyGC5nYW1lLlBvc2l0aW9u",
-            "Q29ycmVjdGlvbkgAEiMKCXNwYXduX2dlbRgFIAEoCzIOLmdhbWUuU3Bhd25H",
-            "ZW1IABInCgtjb2xsZWN0X2dlbRgGIAEoCzIQLmdhbWUuQ29sbGVjdEdlbUgA",
-            "EjAKEGxldmVsX3VwX2Nob2ljZXMYByABKAsyFC5nYW1lLkxldmVsVXBDaG9p",
-            "Y2VzSAASIwoJbWF0Y2hfZW5kGAggASgLMg4uZ2FtZS5NYXRjaEVuZEgAQgkK",
-            "B3BheWxvYWRCJ1oWZ2FtZXNlcnZlci9zZXJ2ZXI7bWFpbqoCDEdhbWVQcm90",
-            "b2NvbGIGcHJvdG8z"));
+            "Z2FtZS5SYW5rRW50cnkSEAoIbWF0Y2hfaWQYAyABKAkinQEKEU1hdGNoUmV3",
+            "YXJkUmVzdWx0EhAKCG1hdGNoX2lkGAEgASgJEgwKBHJhbmsYAiABKAUSEwoL",
+            "Y29pbnNfZGVsdGEYAyABKAMSFgoOdHJvcGhpZXNfZGVsdGEYBCABKAMSIgoH",
+            "cHJvZmlsZRgFIAEoCzIRLmdhbWUuVXNlclByb2ZpbGUSFwoPYWxyZWFkeV9z",
+            "ZXR0bGVkGAYgASgIIpADCg1TZXJ2ZXJNZXNzYWdlEiYKCHNuYXBzaG90GAEg",
+            "ASgLMhIuZ2FtZS5Sb29tU25hcHNob3RIABIiCgVlbnRlchgCIAEoCzIRLmdh",
+            "bWUuUGxheWVyRW50ZXJIABIiCgVsZWF2ZRgDIAEoCzIRLmdhbWUuUGxheWVy",
+            "TGVhdmVIABIuCgpjb3JyZWN0aW9uGAQgASgLMhguZ2FtZS5Qb3NpdGlvbkNv",
+            "cnJlY3Rpb25IABIjCglzcGF3bl9nZW0YBSABKAsyDi5nYW1lLlNwYXduR2Vt",
+            "SAASJwoLY29sbGVjdF9nZW0YBiABKAsyEC5nYW1lLkNvbGxlY3RHZW1IABIw",
+            "ChBsZXZlbF91cF9jaG9pY2VzGAcgASgLMhQuZ2FtZS5MZXZlbFVwQ2hvaWNl",
+            "c0gAEiMKCW1hdGNoX2VuZBgIIAEoCzIOLmdhbWUuTWF0Y2hFbmRIABIvCgxt",
+            "YXRjaF9yZXdhcmQYCSABKAsyFy5nYW1lLk1hdGNoUmV3YXJkUmVzdWx0SABC",
+            "CQoHcGF5bG9hZEInWhZnYW1lc2VydmVyL3NlcnZlcjttYWluqgIMR2FtZVBy",
+            "b3RvY29sYgZwcm90bzM="));
       descriptor = pbr::FileDescriptor.FromGeneratedCode(descriptorData,
           new pbr::FileDescriptor[] { },
           new pbr::GeneratedClrTypeInfo(null, null, new pbr::GeneratedClrTypeInfo[] {
@@ -106,9 +112,10 @@ namespace GameProtocol {
             new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.SpawnGem), global::GameProtocol.SpawnGem.Parser, new[]{ "GemId", "Position", "ExpAmount" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.CollectGem), global::GameProtocol.CollectGem.Parser, new[]{ "GemId", "CollectorId" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.LevelUpChoices), global::GameProtocol.LevelUpChoices.Parser, new[]{ "TargetPlayerId", "CardIds" }, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.RankEntry), global::GameProtocol.RankEntry.Parser, new[]{ "Rank", "PlayerId", "SurviveTime", "Kills" }, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.MatchEnd), global::GameProtocol.MatchEnd.Parser, new[]{ "WinnerId", "Rankings" }, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.ServerMessage), global::GameProtocol.ServerMessage.Parser, new[]{ "Snapshot", "Enter", "Leave", "Correction", "SpawnGem", "CollectGem", "LevelUpChoices", "MatchEnd" }, new[]{ "Payload" }, null, null, null)
+            new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.RankEntry), global::GameProtocol.RankEntry.Parser, new[]{ "Rank", "PlayerId", "SurviveTime", "Kills", "CoinsDelta", "TrophiesDelta" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.MatchEnd), global::GameProtocol.MatchEnd.Parser, new[]{ "WinnerId", "Rankings", "MatchId" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.MatchRewardResult), global::GameProtocol.MatchRewardResult.Parser, new[]{ "MatchId", "Rank", "CoinsDelta", "TrophiesDelta", "Profile", "AlreadySettled" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::GameProtocol.ServerMessage), global::GameProtocol.ServerMessage.Parser, new[]{ "Snapshot", "Enter", "Leave", "Correction", "SpawnGem", "CollectGem", "LevelUpChoices", "MatchEnd", "MatchReward" }, new[]{ "Payload" }, null, null, null)
           }));
     }
     #endregion
@@ -6837,6 +6844,8 @@ namespace GameProtocol {
       playerId_ = other.playerId_;
       surviveTime_ = other.surviveTime_;
       kills_ = other.kills_;
+      coinsDelta_ = other.coinsDelta_;
+      trophiesDelta_ = other.trophiesDelta_;
       _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
     }
 
@@ -6914,6 +6923,40 @@ namespace GameProtocol {
       }
     }
 
+    /// <summary>Field number for the "coins_delta" field.</summary>
+    public const int CoinsDeltaFieldNumber = 5;
+    private long coinsDelta_;
+    /**
+     * <summary>
+     *  [25단계 추가] 서버가 산정한 이번 매치 획득 코인입니다.
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public long CoinsDelta {
+      get { return coinsDelta_; }
+      set {
+        coinsDelta_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "trophies_delta" field.</summary>
+    public const int TrophiesDeltaFieldNumber = 6;
+    private long trophiesDelta_;
+    /**
+     * <summary>
+     *  [25단계 추가] 서버가 산정한 이번 매치 트로피 변동량입니다.
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public long TrophiesDelta {
+      get { return trophiesDelta_; }
+      set {
+        trophiesDelta_ = value;
+      }
+    }
+
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public override bool Equals(object other) {
@@ -6933,6 +6976,8 @@ namespace GameProtocol {
       if (PlayerId != other.PlayerId) return false;
       if (!pbc::ProtobufEqualityComparers.BitwiseSingleEqualityComparer.Equals(SurviveTime, other.SurviveTime)) return false;
       if (Kills != other.Kills) return false;
+      if (CoinsDelta != other.CoinsDelta) return false;
+      if (TrophiesDelta != other.TrophiesDelta) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
 
@@ -6944,6 +6989,8 @@ namespace GameProtocol {
       if (PlayerId != 0L) hash ^= PlayerId.GetHashCode();
       if (SurviveTime != 0F) hash ^= pbc::ProtobufEqualityComparers.BitwiseSingleEqualityComparer.GetHashCode(SurviveTime);
       if (Kills != 0) hash ^= Kills.GetHashCode();
+      if (CoinsDelta != 0L) hash ^= CoinsDelta.GetHashCode();
+      if (TrophiesDelta != 0L) hash ^= TrophiesDelta.GetHashCode();
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
       }
@@ -6978,6 +7025,14 @@ namespace GameProtocol {
         output.WriteRawTag(32);
         output.WriteInt32(Kills);
       }
+      if (CoinsDelta != 0L) {
+        output.WriteRawTag(40);
+        output.WriteInt64(CoinsDelta);
+      }
+      if (TrophiesDelta != 0L) {
+        output.WriteRawTag(48);
+        output.WriteInt64(TrophiesDelta);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
       }
@@ -7004,6 +7059,14 @@ namespace GameProtocol {
         output.WriteRawTag(32);
         output.WriteInt32(Kills);
       }
+      if (CoinsDelta != 0L) {
+        output.WriteRawTag(40);
+        output.WriteInt64(CoinsDelta);
+      }
+      if (TrophiesDelta != 0L) {
+        output.WriteRawTag(48);
+        output.WriteInt64(TrophiesDelta);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
       }
@@ -7025,6 +7088,12 @@ namespace GameProtocol {
       }
       if (Kills != 0) {
         size += 1 + pb::CodedOutputStream.ComputeInt32Size(Kills);
+      }
+      if (CoinsDelta != 0L) {
+        size += 1 + pb::CodedOutputStream.ComputeInt64Size(CoinsDelta);
+      }
+      if (TrophiesDelta != 0L) {
+        size += 1 + pb::CodedOutputStream.ComputeInt64Size(TrophiesDelta);
       }
       if (_unknownFields != null) {
         size += _unknownFields.CalculateSize();
@@ -7049,6 +7118,12 @@ namespace GameProtocol {
       }
       if (other.Kills != 0) {
         Kills = other.Kills;
+      }
+      if (other.CoinsDelta != 0L) {
+        CoinsDelta = other.CoinsDelta;
+      }
+      if (other.TrophiesDelta != 0L) {
+        TrophiesDelta = other.TrophiesDelta;
       }
       _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
     }
@@ -7085,6 +7160,14 @@ namespace GameProtocol {
             Kills = input.ReadInt32();
             break;
           }
+          case 40: {
+            CoinsDelta = input.ReadInt64();
+            break;
+          }
+          case 48: {
+            TrophiesDelta = input.ReadInt64();
+            break;
+          }
         }
       }
     #endif
@@ -7118,6 +7201,14 @@ namespace GameProtocol {
           }
           case 32: {
             Kills = input.ReadInt32();
+            break;
+          }
+          case 40: {
+            CoinsDelta = input.ReadInt64();
+            break;
+          }
+          case 48: {
+            TrophiesDelta = input.ReadInt64();
             break;
           }
         }
@@ -7169,6 +7260,7 @@ namespace GameProtocol {
     public MatchEnd(MatchEnd other) : this() {
       winnerId_ = other.winnerId_;
       rankings_ = other.rankings_.Clone();
+      matchId_ = other.matchId_;
       _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
     }
 
@@ -7211,6 +7303,23 @@ namespace GameProtocol {
       get { return rankings_; }
     }
 
+    /// <summary>Field number for the "match_id" field.</summary>
+    public const int MatchIdFieldNumber = 3;
+    private string matchId_ = "";
+    /**
+     * <summary>
+     *  [25단계 추가] 이번 매치의 고유 ID입니다. (중복 정산 방지 키)
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public string MatchId {
+      get { return matchId_; }
+      set {
+        matchId_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public override bool Equals(object other) {
@@ -7228,6 +7337,7 @@ namespace GameProtocol {
       }
       if (WinnerId != other.WinnerId) return false;
       if(!rankings_.Equals(other.rankings_)) return false;
+      if (MatchId != other.MatchId) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
 
@@ -7237,6 +7347,7 @@ namespace GameProtocol {
       int hash = 1;
       if (WinnerId != 0L) hash ^= WinnerId.GetHashCode();
       hash ^= rankings_.GetHashCode();
+      if (MatchId.Length != 0) hash ^= MatchId.GetHashCode();
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
       }
@@ -7260,6 +7371,10 @@ namespace GameProtocol {
         output.WriteInt64(WinnerId);
       }
       rankings_.WriteTo(output, _repeated_rankings_codec);
+      if (MatchId.Length != 0) {
+        output.WriteRawTag(26);
+        output.WriteString(MatchId);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
       }
@@ -7275,6 +7390,10 @@ namespace GameProtocol {
         output.WriteInt64(WinnerId);
       }
       rankings_.WriteTo(ref output, _repeated_rankings_codec);
+      if (MatchId.Length != 0) {
+        output.WriteRawTag(26);
+        output.WriteString(MatchId);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
       }
@@ -7289,6 +7408,9 @@ namespace GameProtocol {
         size += 1 + pb::CodedOutputStream.ComputeInt64Size(WinnerId);
       }
       size += rankings_.CalculateSize(_repeated_rankings_codec);
+      if (MatchId.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeStringSize(MatchId);
+      }
       if (_unknownFields != null) {
         size += _unknownFields.CalculateSize();
       }
@@ -7305,6 +7427,9 @@ namespace GameProtocol {
         WinnerId = other.WinnerId;
       }
       rankings_.Add(other.rankings_);
+      if (other.MatchId.Length != 0) {
+        MatchId = other.MatchId;
+      }
       _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
     }
 
@@ -7332,6 +7457,10 @@ namespace GameProtocol {
             rankings_.AddEntriesFrom(input, _repeated_rankings_codec);
             break;
           }
+          case 26: {
+            MatchId = input.ReadString();
+            break;
+          }
         }
       }
     #endif
@@ -7357,6 +7486,437 @@ namespace GameProtocol {
           }
           case 18: {
             rankings_.AddEntriesFrom(ref input, _repeated_rankings_codec);
+            break;
+          }
+          case 26: {
+            MatchId = input.ReadString();
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
+  /**
+   * <summary>
+   *  [25단계 추가] DB 트랜잭션 정산 완료 후 본인에게 개별 전송되는 확정 보상 및 최신 프로필입니다.
+   * </summary>
+   */
+  [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
+  public sealed partial class MatchRewardResult : pb::IMessage<MatchRewardResult>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<MatchRewardResult> _parser = new pb::MessageParser<MatchRewardResult>(() => new MatchRewardResult());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<MatchRewardResult> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::GameProtocol.ProtocolReflection.Descriptor.MessageTypes[22]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public MatchRewardResult() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public MatchRewardResult(MatchRewardResult other) : this() {
+      matchId_ = other.matchId_;
+      rank_ = other.rank_;
+      coinsDelta_ = other.coinsDelta_;
+      trophiesDelta_ = other.trophiesDelta_;
+      profile_ = other.profile_ != null ? other.profile_.Clone() : null;
+      alreadySettled_ = other.alreadySettled_;
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public MatchRewardResult Clone() {
+      return new MatchRewardResult(this);
+    }
+
+    /// <summary>Field number for the "match_id" field.</summary>
+    public const int MatchIdFieldNumber = 1;
+    private string matchId_ = "";
+    /**
+     * <summary>
+     *  정산된 매치 고유 ID입니다.
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public string MatchId {
+      get { return matchId_; }
+      set {
+        matchId_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
+    /// <summary>Field number for the "rank" field.</summary>
+    public const int RankFieldNumber = 2;
+    private int rank_;
+    /**
+     * <summary>
+     *  내 최종 순위입니다.
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int Rank {
+      get { return rank_; }
+      set {
+        rank_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "coins_delta" field.</summary>
+    public const int CoinsDeltaFieldNumber = 3;
+    private long coinsDelta_;
+    /**
+     * <summary>
+     *  이번 매치로 지급된 확정 코인입니다.
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public long CoinsDelta {
+      get { return coinsDelta_; }
+      set {
+        coinsDelta_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "trophies_delta" field.</summary>
+    public const int TrophiesDeltaFieldNumber = 4;
+    private long trophiesDelta_;
+    /**
+     * <summary>
+     *  0 미만 하락 방지(클램핑)가 반영된 실제 트로피 증감량입니다.
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public long TrophiesDelta {
+      get { return trophiesDelta_; }
+      set {
+        trophiesDelta_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "profile" field.</summary>
+    public const int ProfileFieldNumber = 5;
+    private global::GameProtocol.UserProfile profile_;
+    /**
+     * <summary>
+     *  DB 에 영구 반영된 최신 누적 유저 프로필입니다.
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::GameProtocol.UserProfile Profile {
+      get { return profile_; }
+      set {
+        profile_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "already_settled" field.</summary>
+    public const int AlreadySettledFieldNumber = 6;
+    private bool alreadySettled_;
+    /**
+     * <summary>
+     *  이미 정산된 중복 요청으로 차단되었는지 여부입니다.
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool AlreadySettled {
+      get { return alreadySettled_; }
+      set {
+        alreadySettled_ = value;
+      }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as MatchRewardResult);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(MatchRewardResult other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      if (MatchId != other.MatchId) return false;
+      if (Rank != other.Rank) return false;
+      if (CoinsDelta != other.CoinsDelta) return false;
+      if (TrophiesDelta != other.TrophiesDelta) return false;
+      if (!object.Equals(Profile, other.Profile)) return false;
+      if (AlreadySettled != other.AlreadySettled) return false;
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (MatchId.Length != 0) hash ^= MatchId.GetHashCode();
+      if (Rank != 0) hash ^= Rank.GetHashCode();
+      if (CoinsDelta != 0L) hash ^= CoinsDelta.GetHashCode();
+      if (TrophiesDelta != 0L) hash ^= TrophiesDelta.GetHashCode();
+      if (profile_ != null) hash ^= Profile.GetHashCode();
+      if (AlreadySettled != false) hash ^= AlreadySettled.GetHashCode();
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (MatchId.Length != 0) {
+        output.WriteRawTag(10);
+        output.WriteString(MatchId);
+      }
+      if (Rank != 0) {
+        output.WriteRawTag(16);
+        output.WriteInt32(Rank);
+      }
+      if (CoinsDelta != 0L) {
+        output.WriteRawTag(24);
+        output.WriteInt64(CoinsDelta);
+      }
+      if (TrophiesDelta != 0L) {
+        output.WriteRawTag(32);
+        output.WriteInt64(TrophiesDelta);
+      }
+      if (profile_ != null) {
+        output.WriteRawTag(42);
+        output.WriteMessage(Profile);
+      }
+      if (AlreadySettled != false) {
+        output.WriteRawTag(48);
+        output.WriteBool(AlreadySettled);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (MatchId.Length != 0) {
+        output.WriteRawTag(10);
+        output.WriteString(MatchId);
+      }
+      if (Rank != 0) {
+        output.WriteRawTag(16);
+        output.WriteInt32(Rank);
+      }
+      if (CoinsDelta != 0L) {
+        output.WriteRawTag(24);
+        output.WriteInt64(CoinsDelta);
+      }
+      if (TrophiesDelta != 0L) {
+        output.WriteRawTag(32);
+        output.WriteInt64(TrophiesDelta);
+      }
+      if (profile_ != null) {
+        output.WriteRawTag(42);
+        output.WriteMessage(Profile);
+      }
+      if (AlreadySettled != false) {
+        output.WriteRawTag(48);
+        output.WriteBool(AlreadySettled);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (MatchId.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeStringSize(MatchId);
+      }
+      if (Rank != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeInt32Size(Rank);
+      }
+      if (CoinsDelta != 0L) {
+        size += 1 + pb::CodedOutputStream.ComputeInt64Size(CoinsDelta);
+      }
+      if (TrophiesDelta != 0L) {
+        size += 1 + pb::CodedOutputStream.ComputeInt64Size(TrophiesDelta);
+      }
+      if (profile_ != null) {
+        size += 1 + pb::CodedOutputStream.ComputeMessageSize(Profile);
+      }
+      if (AlreadySettled != false) {
+        size += 1 + 1;
+      }
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(MatchRewardResult other) {
+      if (other == null) {
+        return;
+      }
+      if (other.MatchId.Length != 0) {
+        MatchId = other.MatchId;
+      }
+      if (other.Rank != 0) {
+        Rank = other.Rank;
+      }
+      if (other.CoinsDelta != 0L) {
+        CoinsDelta = other.CoinsDelta;
+      }
+      if (other.TrophiesDelta != 0L) {
+        TrophiesDelta = other.TrophiesDelta;
+      }
+      if (other.profile_ != null) {
+        if (profile_ == null) {
+          Profile = new global::GameProtocol.UserProfile();
+        }
+        Profile.MergeFrom(other.Profile);
+      }
+      if (other.AlreadySettled != false) {
+        AlreadySettled = other.AlreadySettled;
+      }
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+          case 10: {
+            MatchId = input.ReadString();
+            break;
+          }
+          case 16: {
+            Rank = input.ReadInt32();
+            break;
+          }
+          case 24: {
+            CoinsDelta = input.ReadInt64();
+            break;
+          }
+          case 32: {
+            TrophiesDelta = input.ReadInt64();
+            break;
+          }
+          case 42: {
+            if (profile_ == null) {
+              Profile = new global::GameProtocol.UserProfile();
+            }
+            input.ReadMessage(Profile);
+            break;
+          }
+          case 48: {
+            AlreadySettled = input.ReadBool();
+            break;
+          }
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+          case 10: {
+            MatchId = input.ReadString();
+            break;
+          }
+          case 16: {
+            Rank = input.ReadInt32();
+            break;
+          }
+          case 24: {
+            CoinsDelta = input.ReadInt64();
+            break;
+          }
+          case 32: {
+            TrophiesDelta = input.ReadInt64();
+            break;
+          }
+          case 42: {
+            if (profile_ == null) {
+              Profile = new global::GameProtocol.UserProfile();
+            }
+            input.ReadMessage(Profile);
+            break;
+          }
+          case 48: {
+            AlreadySettled = input.ReadBool();
             break;
           }
         }
@@ -7387,7 +7947,7 @@ namespace GameProtocol {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::GameProtocol.ProtocolReflection.Descriptor.MessageTypes[22]; }
+      get { return global::GameProtocol.ProtocolReflection.Descriptor.MessageTypes[23]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -7431,6 +7991,9 @@ namespace GameProtocol {
           break;
         case PayloadOneofCase.MatchEnd:
           MatchEnd = other.MatchEnd.Clone();
+          break;
+        case PayloadOneofCase.MatchReward:
+          MatchReward = other.MatchReward.Clone();
           break;
       }
 
@@ -7580,6 +8143,23 @@ namespace GameProtocol {
       }
     }
 
+    /// <summary>Field number for the "match_reward" field.</summary>
+    public const int MatchRewardFieldNumber = 9;
+    /**
+     * <summary>
+     *  [25단계 추가] 매치 보상 DB 정산 완료 및 최신 유저 프로필 동기화입니다. (해당 플레이어에게만 전송)
+     * </summary>
+     */
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::GameProtocol.MatchRewardResult MatchReward {
+      get { return payloadCase_ == PayloadOneofCase.MatchReward ? (global::GameProtocol.MatchRewardResult) payload_ : null; }
+      set {
+        payload_ = value;
+        payloadCase_ = value == null ? PayloadOneofCase.None : PayloadOneofCase.MatchReward;
+      }
+    }
+
     private object payload_;
     /// <summary>Enum of possible cases for the "payload" oneof.</summary>
     public enum PayloadOneofCase {
@@ -7592,6 +8172,7 @@ namespace GameProtocol {
       CollectGem = 6,
       LevelUpChoices = 7,
       MatchEnd = 8,
+      MatchReward = 9,
     }
     private PayloadOneofCase payloadCase_ = PayloadOneofCase.None;
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -7630,6 +8211,7 @@ namespace GameProtocol {
       if (!object.Equals(CollectGem, other.CollectGem)) return false;
       if (!object.Equals(LevelUpChoices, other.LevelUpChoices)) return false;
       if (!object.Equals(MatchEnd, other.MatchEnd)) return false;
+      if (!object.Equals(MatchReward, other.MatchReward)) return false;
       if (PayloadCase != other.PayloadCase) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
@@ -7646,6 +8228,7 @@ namespace GameProtocol {
       if (payloadCase_ == PayloadOneofCase.CollectGem) hash ^= CollectGem.GetHashCode();
       if (payloadCase_ == PayloadOneofCase.LevelUpChoices) hash ^= LevelUpChoices.GetHashCode();
       if (payloadCase_ == PayloadOneofCase.MatchEnd) hash ^= MatchEnd.GetHashCode();
+      if (payloadCase_ == PayloadOneofCase.MatchReward) hash ^= MatchReward.GetHashCode();
       hash ^= (int) payloadCase_;
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
@@ -7697,6 +8280,10 @@ namespace GameProtocol {
         output.WriteRawTag(66);
         output.WriteMessage(MatchEnd);
       }
+      if (payloadCase_ == PayloadOneofCase.MatchReward) {
+        output.WriteRawTag(74);
+        output.WriteMessage(MatchReward);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
       }
@@ -7739,6 +8326,10 @@ namespace GameProtocol {
         output.WriteRawTag(66);
         output.WriteMessage(MatchEnd);
       }
+      if (payloadCase_ == PayloadOneofCase.MatchReward) {
+        output.WriteRawTag(74);
+        output.WriteMessage(MatchReward);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
       }
@@ -7772,6 +8363,9 @@ namespace GameProtocol {
       }
       if (payloadCase_ == PayloadOneofCase.MatchEnd) {
         size += 1 + pb::CodedOutputStream.ComputeMessageSize(MatchEnd);
+      }
+      if (payloadCase_ == PayloadOneofCase.MatchReward) {
+        size += 1 + pb::CodedOutputStream.ComputeMessageSize(MatchReward);
       }
       if (_unknownFields != null) {
         size += _unknownFields.CalculateSize();
@@ -7833,6 +8427,12 @@ namespace GameProtocol {
             MatchEnd = new global::GameProtocol.MatchEnd();
           }
           MatchEnd.MergeFrom(other.MatchEnd);
+          break;
+        case PayloadOneofCase.MatchReward:
+          if (MatchReward == null) {
+            MatchReward = new global::GameProtocol.MatchRewardResult();
+          }
+          MatchReward.MergeFrom(other.MatchReward);
           break;
       }
 
@@ -7927,6 +8527,15 @@ namespace GameProtocol {
             MatchEnd = subBuilder;
             break;
           }
+          case 74: {
+            global::GameProtocol.MatchRewardResult subBuilder = new global::GameProtocol.MatchRewardResult();
+            if (payloadCase_ == PayloadOneofCase.MatchReward) {
+              subBuilder.MergeFrom(MatchReward);
+            }
+            input.ReadMessage(subBuilder);
+            MatchReward = subBuilder;
+            break;
+          }
         }
       }
     #endif
@@ -8016,6 +8625,15 @@ namespace GameProtocol {
             }
             input.ReadMessage(subBuilder);
             MatchEnd = subBuilder;
+            break;
+          }
+          case 74: {
+            global::GameProtocol.MatchRewardResult subBuilder = new global::GameProtocol.MatchRewardResult();
+            if (payloadCase_ == PayloadOneofCase.MatchReward) {
+              subBuilder.MergeFrom(MatchReward);
+            }
+            input.ReadMessage(subBuilder);
+            MatchReward = subBuilder;
             break;
           }
         }
