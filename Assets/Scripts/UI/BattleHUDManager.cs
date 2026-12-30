@@ -70,6 +70,7 @@ public class BattleHUDManager : MonoBehaviour
     [Header("매치 종료 팝업 (MatchEndPanel)")]
     [SerializeField] private GameObject matchEndPanel;        // 결과 팝업 전체 오브젝트입니다. (평소에는 꺼 둡니다)
     [SerializeField] private TextMeshProUGUI matchEndTitleText; // VICTORY! / 매치 종료 글자입니다.
+    [SerializeField] private TextMeshProUGUI matchRewardSummaryText; // [25단계] 획득 코인·트로피 요약 글자입니다. (비워 두면 순위표 하단에 자동 생성)
     [SerializeField] private RectTransform rankListContainer; // 순위표 줄들이 들어갈 부모입니다. (VerticalLayoutGroup 을 붙여 두세요)
     [SerializeField] private Button returnToLobbyButton;      // [로비로 돌아가기] 버튼입니다.
 
@@ -114,6 +115,7 @@ public class BattleHUDManager : MonoBehaviour
     private readonly int[] shownSlotLevels = new int[10];        // 슬롯에 마지막으로 표시한 레벨입니다. (바뀔 때만 갱신)
     private int shownChoiceCount = 0;                            // 지금 팝업에 보이는 카드 수입니다.
     private readonly List<GameObject> rankRows = new List<GameObject>(); // 코드로 만든 순위표 줄들입니다.
+    private TextMeshProUGUI fallbackRewardSummaryText;           // [25단계] matchRewardSummaryText 미연결 시 자동 생성되는 보상 요약 글자입니다.
     private long shownSpectateId = -1;                           // [17단계] 관전 글자에 마지막으로 표시한 대상 번호입니다. (바뀔 때만 글자를 만듭니다)
 
     // ===== Awake: 처음 한 번 준비 작업을 합니다 =====
@@ -167,6 +169,7 @@ public class BattleHUDManager : MonoBehaviour
         if (nm == null) return;                         // 아직 없다면 나중에 다시 시도합니다.
         nm.OnLevelUpChoices += HandleLevelUpChoices;    // 레벨업 카드 선택지 이벤트를 구독합니다.
         nm.OnMatchEnded += HandleMatchEnded;            // 매치 종료 이벤트를 구독합니다.
+        nm.OnMatchRewardSettled += HandleMatchRewardSettled; // [25단계] DB 보상 정산 완료 이벤트를 구독합니다.
         nm.OnMyDamaged += HandleMyDamaged;              // [22단계] 피격 이벤트를 구독해 경고 비네트 플래시에 연동합니다.
         subscribed = true;                              // 구독 완료 표시를 켭니다.
     }
@@ -177,8 +180,15 @@ public class BattleHUDManager : MonoBehaviour
         if (!subscribed || nm == null) { subscribed = false; return; } // 구독한 적이 없다면 끝냅니다.
         nm.OnLevelUpChoices -= HandleLevelUpChoices;    // 카드 선택지 구독을 해제합니다.
         nm.OnMatchEnded -= HandleMatchEnded;            // 매치 종료 구독을 해제합니다.
+        nm.OnMatchRewardSettled -= HandleMatchRewardSettled; // [25단계] 보상 정산 이벤트 구독을 해제합니다.
         nm.OnMyDamaged -= HandleMyDamaged;              // [22단계] 피격 이벤트 구독을 해제합니다.
         subscribed = false;                             // 구독 표시를 끕니다.
+    }
+
+    // [25단계] DB 보상 정산 완료 시 결과 팝업의 보상 요약과 누적 보유량을 확정 수치로 즉시 갱신합니다.
+    private void HandleMatchRewardSettled(MatchRewardResult reward)
+    {
+        ApplyMatchRewardText(reward, null);
     }
 
     // [22단계] 내 캐릭터 피격 시(자기장 피해·전투 피해) 경고 비네트에 순간 충격 플래시를 전달합니다.
@@ -470,21 +480,108 @@ public class BattleHUDManager : MonoBehaviour
             if (row != null) Destroy(row);               // 모두 지웁니다.
         }
         rankRows.Clear();                                // 목록도 비웁니다.
+        fallbackRewardSummaryText = null;
 
+        RankEntry myRankEntry = null;
         if (rankListContainer != null)                   // 순위표 부모가 있다면
         {
             CreateRankRow("순위", "플레이어", "생존 시간", "킬", true, false); // 머리글 줄을 만듭니다.
             foreach (RankEntry r in end.Rankings)        // 서버가 준 순위 순서대로
             {
                 bool mine = nm != null && r.PlayerId == nm.MyPlayerId;       // 내 줄인지 확인합니다.
+                if (mine) myRankEntry = r;
                 string who = "플레이어 " + r.PlayerId + (mine ? " (나)" : ""); // 이름 칸 글자입니다.
                 int sec = Mathf.FloorToInt(r.SurviveTime);                  // 생존 시간(정수 초)입니다.
                 string time = (sec / 60).ToString("00") + ":" + (sec % 60).ToString("00"); // 생존 시간 mm:ss 입니다.
                 CreateRankRow(r.Rank + "위", who, time, r.Kills.ToString(), false, mine); // 순위 줄을 만듭니다.
             }
+
+            // Inspector 에 전용 보상 요약 글자가 비어 있으면 순위표 맨 아래 행에 가로 한 줄 요약 배너를 자동 생성합니다. (Fallback)
+            if (matchRewardSummaryText == null)
+            {
+                GameObject summaryRow = new GameObject("RewardSummaryRow", typeof(RectTransform), typeof(LayoutElement));
+                summaryRow.transform.SetParent(rankListContainer, false);
+                summaryRow.transform.SetAsLastSibling();
+
+                // VerticalLayoutGroup(childControlWidth=true, childForceExpandWidth=false, childControlHeight=false) 환경에서도
+                // 가로 폭이 0으로 눌리지 않고 40px 높이로 깔끔하게 배치되도록 RectTransform 과 LayoutElement 를 모두 명시합니다.
+                float rowWidth = Mathf.Max(720f, rankListContainer.rect.width);
+                RectTransform rowRt = summaryRow.GetComponent<RectTransform>();
+                rowRt.anchorMin = new Vector2(0.5f, 0.5f);
+                rowRt.anchorMax = new Vector2(0.5f, 0.5f);
+                rowRt.pivot = new Vector2(0.5f, 0.5f);
+                rowRt.sizeDelta = new Vector2(rowWidth, 40f);
+
+                LayoutElement rowLe = summaryRow.GetComponent<LayoutElement>();
+                rowLe.minWidth = 640f;
+                rowLe.preferredWidth = rowWidth;
+                rowLe.flexibleWidth = 1f;
+                rowLe.minHeight = 40f;
+                rowLe.preferredHeight = 40f;
+
+                fallbackRewardSummaryText = CreateText(summaryRow.transform, "RewardSummaryText", 22, TextAlignmentOptions.Center, new Color(1f, 0.92f, 0.45f, 1f));
+                fallbackRewardSummaryText.fontStyle = FontStyles.Bold;
+                fallbackRewardSummaryText.textWrappingMode = TextWrappingModes.NoWrap; // Unity 6 최신 API: 세로 1글자 줄바꿈 방지
+                fallbackRewardSummaryText.overflowMode = TextOverflowModes.Overflow;   // 가로 한 줄로 선명하게 출력
+                Stretch(fallbackRewardSummaryText.rectTransform, 0f);
+                rankRows.Add(summaryRow);
+            }
         }
+
+        // 이미 DB 정산 결과(MatchRewardResult)가 도착해 있다면 확정 수치를, 아직이라면 MatchEnd 의 내 RankEntry 산정치를 먼저 표시합니다.
+        MatchRewardResult settled = nm != null ? nm.LastMatchReward : null;
+        if (settled != null && (string.IsNullOrEmpty(end.MatchId) || settled.MatchId == end.MatchId))
+        {
+            ApplyMatchRewardText(settled, myRankEntry);
+        }
+        else
+        {
+            ApplyMatchRewardText(null, myRankEntry);
+        }
+
         if (returnToLobbyButton != null) returnToLobbyButton.interactable = true; // 버튼을 누를 수 있게 합니다.
         matchEndPanel.SetActive(true);                   // 결과 팝업을 보여 줍니다.
+        if (rankListContainer != null) LayoutRebuilder.ForceRebuildLayoutImmediate(rankListContainer); // 첫 프레임부터 행 간격을 즉시 정렬합니다.
+    }
+
+    // [25단계] 매치 보상(코인·트로피 변동량 및 DB 누적 보유량)을 결과 팝업에 표시합니다.
+    private void ApplyMatchRewardText(MatchRewardResult settled, RankEntry fallbackEntry)
+    {
+        TextMeshProUGUI target = matchRewardSummaryText != null ? matchRewardSummaryText : fallbackRewardSummaryText;
+        if (target == null) return;
+
+        if (settled != null)
+        {
+            string trophySign = settled.TrophiesDelta >= 0 ? "+" : "";
+            long totalCoins = nm != null ? nm.PlayerProfile.Coins : (settled.Profile != null ? settled.Profile.Coins : 0);
+            long totalTrophies = nm != null ? nm.PlayerProfile.Trophies : (settled.Profile != null ? settled.Profile.Trophies : 0);
+
+            if (settled.AlreadySettled)
+            {
+                target.color = new Color(0.75f, 0.88f, 1f, 1f);
+                target.text = "정산 완료 (보유 코인 " + totalCoins.ToString("N0") + "  |  트로피 " + totalTrophies.ToString("N0") + ")";
+            }
+            else
+            {
+                target.color = settled.TrophiesDelta >= 0 ? new Color(1f, 0.92f, 0.40f, 1f) : new Color(1f, 0.62f, 0.42f, 1f);
+                target.text = "획득 코인 +" + settled.CoinsDelta.ToString("N0")
+                    + "   |   트로피 " + trophySign + settled.TrophiesDelta
+                    + "   (누적 코인 " + totalCoins.ToString("N0") + " · 트로피 " + totalTrophies.ToString("N0") + ")";
+            }
+            return;
+        }
+
+        if (fallbackEntry != null)
+        {
+            string trophySign = fallbackEntry.TrophiesDelta >= 0 ? "+" : "";
+            target.color = new Color(1f, 0.92f, 0.45f, 1f);
+            target.text = "보상 정산 중...  코인 +" + fallbackEntry.CoinsDelta.ToString("N0")
+                + "   |   트로피 " + trophySign + fallbackEntry.TrophiesDelta;
+        }
+        else
+        {
+            target.text = "";
+        }
     }
 
     // 순위표 한 줄(4칸)을 코드로 만듭니다.

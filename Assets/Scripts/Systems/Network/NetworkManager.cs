@@ -226,6 +226,7 @@ public class NetworkManager : MonoBehaviour
     public int[] MyCardLevels { get { return myCardLevels; } }
     public IList<string> PendingChoices { get { return pendingChoices; } }
     public MatchEnd LastMatchEnd { get { return lastMatchEnd; } }
+    public MatchRewardResult LastMatchReward { get { return lastMatchReward; } } // [25단계] DB 정산 완료된 최근 매치 보상 결과입니다.
     public float LevelUpChoiceStartTime { get { return levelUpChoiceStartTime; } }
     public float LevelUpChoiceDuration { get { return levelUpChoiceSeconds; } }
     public float LevelUpChoiceRemainingRatio
@@ -255,6 +256,7 @@ public class NetworkManager : MonoBehaviour
     public event Action OnConnectionFailed;
     public event Action<IList<string>> OnLevelUpChoices;
     public event Action<MatchEnd> OnMatchEnded;
+    public event Action<MatchRewardResult> OnMatchRewardSettled; // [25단계] DB 보상 정산 완료 시 결과 UI 갱신용 이벤트입니다.
     public event Action<float, bool> OnMyDamaged; // [22단계] (피해량, 자기장 밖 여부) 를 HUD 경고 비네트에 알립니다.
     public event Action<PlayerProfileData> OnProfileUpdated; // [24단계] 로그인/재화 갱신 시 유저 프로필 변경을 UI 에 알립니다.
 
@@ -325,6 +327,8 @@ public class NetworkManager : MonoBehaviour
     private List<string> pendingChoices = null;
     private float levelUpChoiceStartTime = 0f;
     private MatchEnd lastMatchEnd = null;
+    private MatchRewardResult lastMatchReward = null;
+    private string lastSettledMatchId = "";
 
     private uint lastServerTick = 0;
     private float lastSnapshotTime = 0f;
@@ -722,7 +726,7 @@ public class NetworkManager : MonoBehaviour
         history.Clear(); nextSeq = 1; lastSentDir = Vector2.zero;
         facingDir = new Vector2(0f, 1f); tickAccumulator = 0f; visualOffset = Vector3.zero;
         currentMult = 1f; myIsDead = false; hasPrevMyState = false;
-        matchEnded = false; lastMatchEnd = null; pendingChoices = null;
+        matchEnded = false; lastMatchEnd = null; lastMatchReward = null; pendingChoices = null;
         myHp = 0f; myMaxHp = 0f; myLevel = 0; myExp = 0; myNextExp = 0;
         Array.Clear(myCardLevels, 0, myCardLevels.Length);
         phase = 0; matchTime = 0f;
@@ -1059,6 +1063,7 @@ public class NetworkManager : MonoBehaviour
             case ServerMessage.PayloadOneofCase.CollectGem: arena.HandleCollectGem(msg.CollectGem, MyPlayerId); break;
             case ServerMessage.PayloadOneofCase.LevelUpChoices: HandleLevelUpChoices(msg.LevelUpChoices); break;
             case ServerMessage.PayloadOneofCase.MatchEnd: HandleMatchEnd(msg.MatchEnd); break;
+            case ServerMessage.PayloadOneofCase.MatchReward: HandleMatchReward(msg.MatchReward); break;
             default: break;
         }
     }
@@ -1087,9 +1092,41 @@ public class NetworkManager : MonoBehaviour
     {
         matchEnded = true; lastMatchEnd = end; pendingChoices = null;
         AudioManager.MatchEnded(end.WinnerId == MyPlayerId);
-        Debug.Log("[매치 종료] 우승자 = " + end.WinnerId);
-        foreach (RankEntry r in end.Rankings) Debug.Log("  " + r.Rank + "위  플레이어 " + r.PlayerId + "  생존 " + r.SurviveTime.ToString("F1") + "초  킬 " + r.Kills);
+        Debug.Log("[매치 종료] 매치ID=" + end.MatchId + " 우승자=" + end.WinnerId);
+        foreach (RankEntry r in end.Rankings)
+        {
+            Debug.Log("  " + r.Rank + "위  플레이어 " + r.PlayerId + "  생존 " + r.SurviveTime.ToString("F1")
+                + "초  킬 " + r.Kills + "  코인 +" + r.CoinsDelta + "  트로피 " + (r.TrophiesDelta >= 0 ? "+" : "") + r.TrophiesDelta);
+        }
         OnMatchEnded?.Invoke(end);
+    }
+
+    // [25단계] 서버 DB 트랜잭션 정산 완료 후 전달된 확정 보상 및 최신 누적 프로필을 반영합니다.
+    private void HandleMatchReward(MatchRewardResult reward)
+    {
+        if (reward == null) return;
+        if (!string.IsNullOrEmpty(reward.MatchId) && reward.MatchId == lastSettledMatchId)
+        {
+            Debug.Log("[보상 정산] 동일 매치(" + reward.MatchId + ") 중복 패킷을 무시합니다.");
+            return;
+        }
+        if (!string.IsNullOrEmpty(reward.MatchId)) lastSettledMatchId = reward.MatchId;
+        lastMatchReward = reward;
+
+        if (reward.Profile != null)
+        {
+            playerProfile.ApplyFromProto(reward.Profile);
+            OnProfileUpdated?.Invoke(playerProfile);
+        }
+
+        string trophySign = reward.TrophiesDelta >= 0 ? "+" : "";
+        Debug.Log("[보상 정산 완료] 매치=" + reward.MatchId
+            + " 순위=" + reward.Rank + "위"
+            + " 코인=+" + reward.CoinsDelta
+            + " 트로피=" + trophySign + reward.TrophiesDelta
+            + " / 누적(코인=" + playerProfile.Coins + ", 트로피=" + playerProfile.Trophies + ")"
+            + (reward.AlreadySettled ? " [중복 차단됨]" : ""));
+        OnMatchRewardSettled?.Invoke(reward);
     }
 
     // ===== 방 스냅샷 처리 (상태 갱신 후 월드 동기화는 ArenaManager 에 위임) =====
