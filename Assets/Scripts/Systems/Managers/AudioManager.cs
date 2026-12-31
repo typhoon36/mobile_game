@@ -6,7 +6,7 @@ using UnityEngine.SceneManagement;  // 씬이 바뀔 때 BGM 을 고르기 위�
 using UnityEngine.UI;               // Button 에 클릭음을 연결하기 위해 씁니다.
 
 // 효과음 종류입니다. (다른 스크립트가 이 이름으로 소리를 부릅니다)
-public enum SfxType { Shoot, Hit, Explosion, Pickup, LevelUp, CardSelect, Death, Victory, ButtonClick, BossShoot, BossChargeWarn, BossChargeImpact }
+public enum SfxType { Shoot, Hit, Explosion, Pickup, LevelUp, CardSelect, Death, Victory, ButtonClick, BossShoot, BossChargeWarn, BossChargeImpact, LoginSuccess, UiError }
 
 // BGM 과 효과음을 담당하는 싱글톤입니다. (씬이 바뀌어도 사라지지 않습니다)
 public class AudioManager : MonoBehaviour
@@ -15,7 +15,8 @@ public class AudioManager : MonoBehaviour
 
     // ===== BGM 슬롯 (비워 두면 그 구간은 조용합니다) =====
     [Header("BGM")]
-    [SerializeField] private AudioClip lobbyBgm;    // 타이틀/로비 BGM 입니다.
+    [SerializeField] private AudioClip titleBgm;    // [26단계] 타이틀 전용 BGM 입니다. (비워 두면 lobbyBgm 으로 자동 폴백)
+    [SerializeField] private AudioClip lobbyBgm;    // 로비 BGM 입니다.
     [SerializeField] private AudioClip battleBgm;   // 인게임 아레나 BGM 입니다.
     [SerializeField] private AudioClip bossBgm;     // 보스 등장(Phase 2~3) 긴장감 BGM 입니다.
     [SerializeField] private float bgmFadeSeconds = 1f; // BGM 이 바뀔 때 서서히 줄고 커지는 시간(초)입니다.
@@ -37,6 +38,10 @@ public class AudioManager : MonoBehaviour
     [SerializeField] private AudioClip sfxBossChargeWarn;   // 보스 돌진 전조 경고입니다. (비우면 무음)
     [SerializeField] private AudioClip sfxBossChargeImpact; // 보스 돌진 종료 충격파입니다. (비우면 sfxExplosion 저피치 폴백)
 
+    [Header("SFX - 타이틀 / UI 피드백 (26단계, 비워 두면 폴백)")]
+    [SerializeField] private AudioClip sfxLoginSuccess;     // 로그인 성공 확인음입니다. (비우면 sfxVictory / sfxPickup 폴백)
+    [SerializeField] private AudioClip sfxUiError;          // 입력 오류·접속 실패 경고음입니다. (비우면 sfxButtonClick 저피치 폴백)
+
     // ===== 볼륨과 풀 설정 =====
     [Header("볼륨 / 풀")]
     [SerializeField] private float defaultBgmVolume = 0.5f;  // 저장된 값이 없을 때 쓰는 BGM 볼륨입니다.
@@ -46,6 +51,7 @@ public class AudioManager : MonoBehaviour
     [SerializeField] private float maxHearDistance = 35f;    // 이 거리보다 먼 소리는 들리지 않습니다.
 
     [Header("씬 / 버튼")]
+    [SerializeField] private string titleSceneName = "TitleScene";       // [26단계] 타이틀 씬 이름입니다.
     [SerializeField] private string gameSceneName = "Game_BattleRoyale"; // 인게임 씬 이름입니다. (NetworkManager 와 같게)
     [SerializeField] private bool autoHookButtons = true;                // 켜면 모든 Button 에 클릭음을 자동 연결합니다.
 
@@ -63,10 +69,11 @@ public class AudioManager : MonoBehaviour
     private float fadeFactor = 1f;                   // 페이드 중 BGM 볼륨 배율입니다. (0~1)
     private Coroutine bgmRoutine;                    // 진행 중인 BGM 전환 코루틴입니다.
     private AudioClip bgmTarget;                     // 지금 재생하려는 BGM 입니다.
+    private bool inTitleScene = false;               // [26단계] 지금 타이틀 씬인지 나타냅니다.
     private bool inGameScene = false;                // 지금 인게임 씬인지 나타냅니다.
     private int battlePhase = 0;                     // 지금 페이즈입니다.
     private bool matchOver = false;                  // 매치가 끝났는지 나타냅니다.
-    private float lastCardSelectTime = -10f;         // 마지막 카드 선택음 시각입니다. (클릭음 중복 방지)
+    private float lastCardSelectTime = -10f;         // 마지막 카드 선택음/전용 UI 효과음 시각입니다. (클릭음 중복 방지)
     private readonly Dictionary<AudioClip, float> lastPlay = new Dictionary<AudioClip, float>(); // 클립별 마지막 재생 시각입니다.
     private readonly HashSet<EntityId> hookedButtons = new HashSet<EntityId>(); // 클릭음을 이미 연결한 버튼입니다.
 
@@ -100,7 +107,9 @@ public class AudioManager : MonoBehaviour
 
     private void Start()
     {
-        inGameScene = SceneManager.GetActiveScene().name == gameSceneName; // 지금 씬을 확인합니다.
+        string activeName = SceneManager.GetActiveScene().name;
+        inTitleScene = activeName == titleSceneName;      // 지금 씬이 타이틀인지 확인합니다.
+        inGameScene = activeName == gameSceneName;        // 지금 씬이 인게임인지 확인합니다.
         RefreshBgm();                                     // 알맞은 BGM 을 재생합니다.
         HookButtons();                                    // 버튼에 클릭음을 연결합니다.
     }
@@ -179,6 +188,7 @@ public class AudioManager : MonoBehaviour
     // ===== BGM =====
     private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
+        inTitleScene = scene.name == titleSceneName;      // 타이틀 씬인지 확인합니다.
         inGameScene = scene.name == gameSceneName;        // 인게임 씬인지 확인합니다.
         battlePhase = 0; matchOver = false;               // 새 씬이니 상태를 처음으로 되돌립니다.
         RefreshBgm();
@@ -201,7 +211,8 @@ public class AudioManager : MonoBehaviour
     private void RefreshBgm()
     {
         AudioClip want;
-        if (!inGameScene) want = lobbyBgm;                                          // 타이틀/로비입니다.
+        if (inTitleScene) want = titleBgm != null ? titleBgm : lobbyBgm;            // [26단계] 타이틀 BGM (비우면 lobbyBgm 폴백)
+        else if (!inGameScene) want = lobbyBgm;                                     // 로비 BGM 입니다.
         else if (matchOver) want = null;                                            // 매치가 끝나면 조용히 합니다.
         else want = (battlePhase >= 2 && bossBgm != null) ? bossBgm : battleBgm;    // Phase 2 부터 보스 BGM 입니다.
         RequestBgm(want);
@@ -264,13 +275,23 @@ public class AudioManager : MonoBehaviour
                 if (sfxBossChargeImpact != null) return sfxBossChargeImpact; // 전용 클립이 있으면 그대로 씁니다.
                 pitchMin = 0.75f; pitchMax = 0.85f;            // 비어 있으면 폭발음을 낮게 변조해 묵직한 충격음을 냅니다.
                 return sfxExplosion;
+            case SfxType.LoginSuccess:
+                if (sfxLoginSuccess != null) return sfxLoginSuccess;         // [26단계] 로그인 성공 전용 확인음입니다.
+                pitchMin = 1.02f; pitchMax = 1.08f;
+                return sfxVictory != null ? sfxVictory : sfxPickup;          // 미연결 시 승리/획득음으로 폴백합니다.
+            case SfxType.UiError:
+                pitchMin = 0.70f; pitchMax = 0.78f;                          // 낮고 단호한 피치로 오류 피드백을 줍니다.
+                return sfxUiError != null ? sfxUiError : sfxButtonClick;
             default: return sfxButtonClick;
         }
     }
 
     private void PlayType(SfxType t, float volume)
     {
-        if (t == SfxType.CardSelect) lastCardSelectTime = Time.unscaledTime; // 클릭음 중복을 막기 위해 기록합니다.
+        if (t == SfxType.CardSelect || t == SfxType.UiError || t == SfxType.LoginSuccess)
+        {
+            lastCardSelectTime = Time.unscaledTime; // 전용 UI 효과음 직후 버튼 클릭음 중복을 막습니다.
+        }
         float pitchMin, pitchMax;
         AudioClip clip = GetClip(t, out pitchMin, out pitchMax);
         if (clip == null) return;                         // 클립이 비어 있으면 조용히 무시합니다.
