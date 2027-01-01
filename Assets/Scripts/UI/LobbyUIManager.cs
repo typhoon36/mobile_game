@@ -29,6 +29,7 @@ public class LobbyUIManager : MonoBehaviour
     [SerializeField] private Button profileBadgeButton;               // 좌상단 프로필 배지 클릭 버튼입니다. (전적/리더보드 팝업 오픈)
     [SerializeField] private Button leaderboardButton;                // 랭킹 바로가기 버튼입니다. (선택, 리더보드 탭으로 오픈)
     [SerializeField] private LobbyProfilePopupUI profilePopup;        // 최근 10경기 전적 & 트로피 TOP 10 2탭 팝업입니다.
+    [SerializeField] private LobbyCharacterSelectUI characterSelectUI;// [28단계] 캐릭터 & 스킨 선택 창입니다.
     [SerializeField] private Button characterButton;                  // 좌측 사이드 도크 [캐릭터] 버튼입니다. (28단계 연결용)
     [SerializeField] private Button shopButton;                       // 좌측 사이드 도크 [상점] 버튼입니다. (29단계 연결용)
     [SerializeField] private Button modeSelectButton;                 // 우하단 [모드 선택] 배너 카드 버튼입니다.
@@ -93,6 +94,10 @@ public class LobbyUIManager : MonoBehaviour
         if (profilePopup != null)
         {
             profilePopup.Close();
+        }
+        if (characterSelectUI != null)
+        {
+            characterSelectUI.Close();
         }
         if (settingsPopup != null)
         {
@@ -169,7 +174,11 @@ public class LobbyUIManager : MonoBehaviour
         // PC 테스트 편의: ESC 키로 열린 팝업 우선 닫기 → 사운드 설정 토글
         if (IsEscapePressedThisFrame())
         {
-            if (profilePopup != null && profilePopup.IsOpen)
+            if (characterSelectUI != null && characterSelectUI.IsOpen)
+            {
+                characterSelectUI.Close();
+            }
+            else if (profilePopup != null && profilePopup.IsOpen)
             {
                 profilePopup.Close();
             }
@@ -229,6 +238,7 @@ public class LobbyUIManager : MonoBehaviour
                 cachedLobbyCount = int.MinValue;
                 cachedElapsedSec = -1;
                 if (profilePopup != null && profilePopup.IsOpen) profilePopup.Close();
+                if (characterSelectUI != null && characterSelectUI.IsOpen) characterSelectUI.Close();
             }
             if (matchingOverlay != null) matchingOverlay.SetActive(mm);
             if (backdropCamera != null) backdropCamera.SetFocusBoost(mm);
@@ -326,6 +336,7 @@ public class LobbyUIManager : MonoBehaviour
     private void OnSettingsClicked()
     {
         if (profilePopup != null && profilePopup.IsOpen) profilePopup.Close();
+        if (characterSelectUI != null && characterSelectUI.IsOpen) characterSelectUI.Close();
         if (settingsPopup != null) settingsPopup.Toggle();
     }
 
@@ -336,6 +347,7 @@ public class LobbyUIManager : MonoBehaviour
             ShowToast("전적·리더보드 팝업이 연결되지 않았습니다.");
             return;
         }
+        if (characterSelectUI != null && characterSelectUI.IsOpen) characterSelectUI.Close();
         if (settingsPopup != null) settingsPopup.Close();
         profilePopup.Open(false);
     }
@@ -343,6 +355,7 @@ public class LobbyUIManager : MonoBehaviour
     private void OnLeaderboardClicked()
     {
         if (profilePopup == null) return;
+        if (characterSelectUI != null && characterSelectUI.IsOpen) characterSelectUI.Close();
         if (settingsPopup != null) settingsPopup.Close();
         profilePopup.Open(true);
     }
@@ -354,7 +367,15 @@ public class LobbyUIManager : MonoBehaviour
             OnCharacterMenuRequested.Invoke();
             return;
         }
-        ShowToast("캐릭터 커스터마이징(28단계)이 곧 추가됩니다!");
+        if (characterSelectUI != null)
+        {
+            if (profilePopup != null && profilePopup.IsOpen) profilePopup.Close();
+            if (settingsPopup != null) settingsPopup.Close();
+            if (characterSelectUI.IsOpen) characterSelectUI.Close();
+            else characterSelectUI.Open();
+            return;
+        }
+        ShowToast("캐릭터 커스터마이징 창이 연결되지 않았습니다.");
     }
 
     private void OnShopClicked()

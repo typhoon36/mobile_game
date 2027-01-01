@@ -33,6 +33,7 @@ public static class ArenaUIAndBackdropSetupTool
     private const string HeroKnightPath = AdventurersRoot + "/Characters/fbx/Knight.fbx";
     private const string HeroMagePath = AdventurersRoot + "/Characters/fbx/Mage.fbx";
     private const string HeroRangerPath = AdventurersRoot + "/Characters/fbx/Ranger.fbx";
+    private const string HeroRoguePath = AdventurersRoot + "/Characters/fbx/Rogue.fbx";
     private const string HeroRogueHoodedPath = AdventurersRoot + "/Characters/fbx/Rogue_Hooded.fbx";
 
     // SF 총기 무장 통일 (Player.prefab 의 SM_Blaster_2_A_SW 와 동일한 Blasters_RG 시리즈)
@@ -130,6 +131,7 @@ public static class ArenaUIAndBackdropSetupTool
     private const string SpriteIconShop = GuiRoot + "/Picto_Icons/White/shop-128.png";
     private const string SpriteIconBattle = GuiRoot + "/Picto_Icons/White/battle-128.png";
     private const string SpriteIconRefresh = GuiRoot + "/Picto_Icons/White/redo-128.png";
+    private const string SpriteIconLock = GuiRoot + "/Picto_Icons/White/lock-128.png";
     private const string SpriteSparkle = GuiRoot + "/Other_Images/Extra_Large/sparkle-extra-large.png";
     private const string SpriteShootingStarBlue = GuiRoot + "/Other_Images/Extra_Large/shooting-star-blue-extra-large.png";
 
@@ -236,6 +238,18 @@ public static class ArenaUIAndBackdropSetupTool
         AttachSafeAreaToTitleSceneOnlyInternal();
         AssetDatabase.SaveAssets();
         Debug.Log("[ArenaSetup] BatchAttachSafeAreaToTitleSceneOnly 완료 (기존 배치 100% 보존, SafeAreaFitter 만 부착).");
+    }
+
+    // [28단계 보호] TitleScene.unity 는 단 1줄도 건드리지 않고 LobbyScene.unity 만 캐릭터/스킨 선택 창 및 3D 쇼케이스로 갱신·저장합니다.
+    public static void BatchSetupLobbyStep28()
+    {
+        ConfigureSpaceSkyboxMaterial();
+        EnsureStarfieldMaterial();
+        GameObject prefab = EnsureSettingsPrefabLoaded();
+        SetupLobbySceneInternal(prefab);
+        AssetDatabase.SaveAssets();
+        AssetDatabase.Refresh();
+        Debug.Log("[ArenaSetup] BatchSetupLobbyStep28 완료 (TitleScene 무변경 보호, LobbyScene 만 저장됨).");
     }
 
     // 배치 모드(Unity -batchmode -executeMethod)에서 TitleScene 은 수동 배치를 보존한 채 SafeAreaFitter 만 부착하고,
@@ -953,20 +967,23 @@ public static class ArenaUIAndBackdropSetupTool
         PlacePrefab(BarrierRoundPath, "HangarBarrier_Right", rootTf, new Vector3(4.4f, 0f, 2.0f), new Vector3(0f, -32f, 0f), Vector3.one * 0.92f);
         PlacePrefab(ForceFieldPath, "HangarForceField", rootTf, new Vector3(0f, 0.02f, 5.6f), Vector3.zero, new Vector3(1.15f, 1.0f, 1.0f));
 
-        // 정중앙 메인 히어로 캐릭터 1기 (원형 무대 정중앙 Y=0.14 안착 + Idle 포즈 샘플링 + 총기 정면 정렬 + 360도 드래그 회전)
-        GameObject hero = PlacePrefab(PlayerPrefabPath, "Lobby_PlayerHero", rootTf, new Vector3(lobbyStageCenter.x, lobbyStageTopY, lobbyStageCenter.z), new Vector3(0f, 172f, 0f), Vector3.one * 1.18f);
+        // 정중앙 3D 쇼케이스 피벗(HeroShowcasePivot) + 기본 히어로 1기 + 6종 캐릭터/5종 스킨 실시간 교체 컨트롤러
+        GameObject showcasePivotGo = new GameObject("HeroShowcasePivot");
+        showcasePivotGo.transform.SetParent(rootTf, false);
+        showcasePivotGo.transform.localPosition = new Vector3(lobbyStageCenter.x, lobbyStageTopY, lobbyStageCenter.z);
+        showcasePivotGo.transform.localEulerAngles = new Vector3(0f, 172f, 0f);
+
+        GameObject hero = PlacePrefab(PlayerPrefabPath, "Lobby_PlayerHero", showcasePivotGo.transform, Vector3.zero, Vector3.zero, Vector3.one * 1.18f);
         ConfigureHeroDioramaActor(hero, false, 0.0f, 1.0f, 2.5f, 5.5f, 6.5f, 10.5f);
 
-        LobbyCharacterRotator heroRotator = null;
-        if (hero != null)
-        {
-            heroRotator = hero.GetComponent<LobbyCharacterRotator>();
-            if (heroRotator == null) heroRotator = hero.AddComponent<LobbyCharacterRotator>();
-            SerializedObject rotSo = new SerializedObject(heroRotator);
-            SetObjRef(rotSo, "targetTransform", hero.transform);
-            rotSo.ApplyModifiedPropertiesWithoutUndo();
-            EditorUtility.SetDirty(heroRotator);
-        }
+        LobbyCharacterRotator heroRotator = showcasePivotGo.AddComponent<LobbyCharacterRotator>();
+        SerializedObject rotSo = new SerializedObject(heroRotator);
+        SetObjRef(rotSo, "targetTransform", showcasePivotGo.transform);
+        rotSo.ApplyModifiedPropertiesWithoutUndo();
+        EditorUtility.SetDirty(heroRotator);
+
+        LobbyHeroShowcaseController showcaseCtrl = showcasePivotGo.AddComponent<LobbyHeroShowcaseController>();
+        WireLobbyHeroShowcaseController(showcaseCtrl, showcasePivotGo.transform, hero, heroRotator);
 
         // 중앙 영웅 스튜디오 3점 조명 + 후방 아치 바이올렛 글로우
         CreatePointLight("StudioLight_LobbyFront", rootTf, new Vector3(0f, 3.3f, -3.4f), new Color(0.76f, 0.92f, 1f, 1f), 6.4f, 15f);
@@ -1012,6 +1029,7 @@ public static class ArenaUIAndBackdropSetupTool
             DestroyChildIfExists(uiRoot, "ModeSelectBanner");
             DestroyChildIfExists(uiRoot, "LobbyToast");
             DestroyChildIfExists(uiRoot, "LobbyProfilePopup");
+            DestroyChildIfExists(uiRoot, "LobbyCharacterSelectUI");
 
             // ===== [상단 좌측] 클릭형 프로필 배지 (닉네임 + 트로피 + 전적/리더보드 팝업 오픈) =====
             GameObject badgeObj = CreateUIObject("ProfileBadgeButton", uiRoot);
@@ -1277,6 +1295,9 @@ public static class ArenaUIAndBackdropSetupTool
             // ===== [전적 & 리더보드 TOP 10 2탭 팝업] =====
             LobbyProfilePopupUI profilePopup = BuildLobbyProfilePopup(uiRoot, font);
 
+            // ===== [28단계 캐릭터 & 스킨 선택 좌·우 분할 팝업] =====
+            LobbyCharacterSelectUI characterSelectUI = BuildLobbyCharacterSelectUI(uiRoot, font, showcaseCtrl, lobbyMgr);
+
             // 매칭 오버레이의 [매칭 취소] 버튼 4-State 스프라이트 완성 및 최상단 정렬
             Transform overlayTf = uiRoot.Find("MatchingOverlay");
             if (overlayTf != null)
@@ -1307,6 +1328,7 @@ public static class ArenaUIAndBackdropSetupTool
                 SetObjRef(so, "profileBadgeButton", profileBadgeBtn);
                 SetObjRef(so, "leaderboardButton", leaderboardBtn);
                 SetObjRef(so, "profilePopup", profilePopup);
+                SetObjRef(so, "characterSelectUI", characterSelectUI);
                 SetObjRef(so, "characterButton", characterBtn);
                 SetObjRef(so, "shopButton", shopBtn);
                 SetObjRef(so, "modeSelectButton", modeBtn);
@@ -2613,6 +2635,449 @@ public static class ArenaUIAndBackdropSetupTool
         {
             prop.GetArrayElementAtIndex(i).objectReferenceValue = items[i];
         }
+    }
+
+    // [28단계] 로비 3D 쇼케이스 컨트롤러에 KayKit 영웅 6종과 SF 블래스터 5종, 공통 Animator 를 일괄 바인딩합니다.
+    private static void WireLobbyHeroShowcaseController(
+        LobbyHeroShowcaseController ctrl, Transform pivot, GameObject initialDefaultHero, LobbyCharacterRotator rotator)
+    {
+        if (ctrl == null) return;
+        SerializedObject so = new SerializedObject(ctrl);
+        SetObjRef(so, "showcasePivot", pivot);
+        SetObjRef(so, "initialDefaultHero", initialDefaultHero);
+        SetObjRef(so, "characterRotator", rotator);
+        SetObjRef(so, "playerAnimController", AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(PlayerAnimControllerPath));
+
+        string[] charIds =
+        {
+            "char_default",
+            "char_knight",
+            "char_mage",
+            "char_ranger",
+            "char_rogue",
+            "char_rogue_hooded"
+        };
+        string[] modelPaths =
+        {
+            PlayerPrefabPath,
+            HeroKnightPath,
+            HeroMagePath,
+            HeroRangerPath,
+            HeroRoguePath,
+            HeroRogueHoodedPath
+        };
+        string[] blasterPaths =
+        {
+            null, // Player.prefab 은 SM_Blaster_2_A_SW 가 이미 내장되어 있습니다.
+            Blaster1Path,
+            Blaster3Path,
+            Blaster4Path,
+            Blaster5Path,
+            Blaster5Path
+        };
+
+        SerializedProperty slotsProp = so.FindProperty("characterSlots");
+        if (slotsProp != null)
+        {
+            slotsProp.arraySize = charIds.Length;
+            for (int i = 0; i < charIds.Length; i++)
+            {
+                SerializedProperty elem = slotsProp.GetArrayElementAtIndex(i);
+                elem.FindPropertyRelative("characterId").stringValue = charIds[i];
+                elem.FindPropertyRelative("modelPrefab").objectReferenceValue = AssetDatabase.LoadAssetAtPath<GameObject>(modelPaths[i]);
+                elem.FindPropertyRelative("blasterPrefab").objectReferenceValue = !string.IsNullOrEmpty(blasterPaths[i])
+                    ? AssetDatabase.LoadAssetAtPath<GameObject>(blasterPaths[i])
+                    : null;
+                elem.FindPropertyRelative("modelScale").floatValue = 1.18f;
+            }
+        }
+
+        so.ApplyModifiedPropertiesWithoutUndo();
+        EditorUtility.SetDirty(ctrl);
+    }
+
+    // [28단계] 중앙 3D 단상을 비워 두는 좌·우 분할형 캐릭터 & 스킨 선택 창을 자동 조립합니다.
+    // 가독성 기준: 모든 텍스트는 Bold 해제(FontStyles.Normal), 밝은 버튼은 짙은 회색(#263244), 어두운 패널 위 밝은 텍스트는 진한 외곽선(Outline)을 적용합니다.
+    private static LobbyCharacterSelectUI BuildLobbyCharacterSelectUI(
+        Transform parent, TMP_FontAsset font, LobbyHeroShowcaseController showcaseCtrl, LobbyUIManager lobbyMgr)
+    {
+        GameObject root = CreateUIObject("LobbyCharacterSelectUI", parent);
+        StretchFull(root.GetComponent<RectTransform>());
+        LobbyCharacterSelectUI ctrl = root.AddComponent<LobbyCharacterSelectUI>();
+
+        Sprite lockSprite = LoadSprite(SpriteIconLock);
+        Color darkOutlineColor = new Color32(11, 18, 34, 245);
+        Color deepCharcoal = new Color32(38, 50, 68, 255); // #263244 (밝은 배경/버튼 위 고대비 짙은 회색)
+
+        // ===== 1) 좌측 캐릭터 로스터 패널 (6종 2x3 그리드, 중앙 3D 영역 침범 금지) =====
+        GameObject leftPanel = CreateUIObject("LeftRosterPanel", root.transform);
+        RectTransform lpRt = leftPanel.GetComponent<RectTransform>();
+        lpRt.anchorMin = new Vector2(0f, 0.5f);
+        lpRt.anchorMax = new Vector2(0f, 0.5f);
+        lpRt.pivot = new Vector2(0f, 0.5f);
+        lpRt.anchoredPosition = new Vector2(28f, -18f);
+        lpRt.sizeDelta = new Vector2(456f, 754f);
+        Image lpImg = leftPanel.AddComponent<Image>();
+        lpImg.color = new Color(0.06f, 0.10f, 0.19f, 0.93f);
+
+        TextMeshProUGUI rosterHeader = CreateReadableNormalTMP(
+            "RosterHeader", leftPanel.transform, font, "캐릭터 선택", 30f,
+            new Color(0.92f, 0.96f, 1f, 1f), TextAlignmentOptions.MidlineLeft, darkOutlineColor);
+        RectTransform rhRt = rosterHeader.rectTransform;
+        rhRt.anchorMin = new Vector2(0f, 1f);
+        rhRt.anchorMax = new Vector2(1f, 1f);
+        rhRt.pivot = new Vector2(0f, 1f);
+        rhRt.offsetMin = new Vector2(26f, -66f);
+        rhRt.offsetMax = new Vector2(-20f, -16f);
+
+        TextMeshProUGUI rosterSub = CreateReadableNormalTMP(
+            "RosterSub", leftPanel.transform, font, "영웅을 선택해 중앙 단상에서 360도 미리보기", 17f,
+            new Color(0.68f, 0.84f, 0.96f, 1f), TextAlignmentOptions.MidlineLeft, darkOutlineColor);
+        RectTransform rsRt = rosterSub.rectTransform;
+        rsRt.anchorMin = new Vector2(0f, 1f);
+        rsRt.anchorMax = new Vector2(1f, 1f);
+        rsRt.pivot = new Vector2(0f, 1f);
+        rsRt.offsetMin = new Vector2(26f, -94f);
+        rsRt.offsetMax = new Vector2(-20f, -64f);
+
+        // 캐릭터 6종 카드 (2열 × 3행)
+        int charCount = HeroCustomizationCatalog.Characters.Length;
+        SerializedObject so = new SerializedObject(ctrl);
+        SerializedProperty cardsProp = so.FindProperty("characterCards");
+        cardsProp.arraySize = charCount;
+
+        const float cardW = 196f;
+        const float cardH = 194f;
+        const float gapX = 16f;
+        const float gapY = 16f;
+        const float gridStartX = 24f;
+        const float gridStartY = -112f;
+
+        for (int i = 0; i < charCount; i++)
+        {
+            int col = i % 2;
+            int row = i / 2;
+            HeroCustomizationCatalog.CharacterDef def = HeroCustomizationCatalog.Characters[i];
+
+            GameObject cardObj = CreateUIObject("CharCard_" + i, leftPanel.transform);
+            RectTransform cRt = cardObj.GetComponent<RectTransform>();
+            cRt.anchorMin = new Vector2(0f, 1f);
+            cRt.anchorMax = new Vector2(0f, 1f);
+            cRt.pivot = new Vector2(0f, 1f);
+            cRt.anchoredPosition = new Vector2(gridStartX + col * (cardW + gapX), gridStartY - row * (cardH + gapY));
+            cRt.sizeDelta = new Vector2(cardW, cardH);
+
+            Image cardBg = cardObj.AddComponent<Image>();
+            cardBg.color = new Color(0.11f, 0.16f, 0.27f, 0.94f);
+            Button cardBtn = cardObj.AddComponent<Button>();
+            cardBtn.targetGraphic = cardBg;
+
+            // 선택/장착 강조 외곽 테두리
+            GameObject frameObj = CreateUIObject("SelectedFrame", cardObj.transform);
+            StretchFull(frameObj.GetComponent<RectTransform>());
+            Image frameImg = frameObj.AddComponent<Image>();
+            frameImg.color = new Color(0.32f, 0.90f, 1f, 0.24f);
+            frameImg.raycastTarget = false;
+            Outline frameBorder = frameObj.AddComponent<Outline>();
+            frameBorder.effectColor = new Color(0.32f, 0.90f, 1f, 1f);
+            frameBorder.effectDistance = new Vector2(3f, -3f);
+            frameObj.SetActive(false);
+
+            // 상단 컬러 포인트 바
+            GameObject accentObj = CreateUIObject("AccentBar", cardObj.transform);
+            RectTransform accRt = accentObj.GetComponent<RectTransform>();
+            accRt.anchorMin = new Vector2(0f, 1f);
+            accRt.anchorMax = new Vector2(1f, 1f);
+            accRt.pivot = new Vector2(0.5f, 1f);
+            accRt.offsetMin = new Vector2(0f, -10f);
+            accRt.offsetMax = Vector2.zero;
+            Image accentImg = accentObj.AddComponent<Image>();
+            accentImg.color = def.AccentColor;
+            accentImg.raycastTarget = false;
+
+            // 중앙 우주인 아이콘
+            GameObject iconObj = CreateUIObject("HeroIcon", cardObj.transform);
+            RectTransform icRt = iconObj.GetComponent<RectTransform>();
+            icRt.anchorMin = new Vector2(0.5f, 0.5f);
+            icRt.anchorMax = new Vector2(0.5f, 0.5f);
+            icRt.pivot = new Vector2(0.5f, 0.5f);
+            icRt.anchoredPosition = new Vector2(0f, 22f);
+            icRt.sizeDelta = new Vector2(64f, 64f);
+            Image icImg = iconObj.AddComponent<Image>();
+            ApplySprite(icImg, LoadSprite(SpriteIconAstronaut), 1f, def.AccentColor);
+            icImg.preserveAspect = true;
+            icImg.raycastTarget = false;
+
+            // 우상단 잠금 자물쇠 배지
+            GameObject lockObj = CreateUIObject("LockBadge", cardObj.transform);
+            RectTransform lkRt = lockObj.GetComponent<RectTransform>();
+            lkRt.anchorMin = new Vector2(1f, 1f);
+            lkRt.anchorMax = new Vector2(1f, 1f);
+            lkRt.pivot = new Vector2(1f, 1f);
+            lkRt.anchoredPosition = new Vector2(-10f, -16f);
+            lkRt.sizeDelta = new Vector2(28f, 28f);
+            Image lkImg = lockObj.AddComponent<Image>();
+            ApplySprite(lkImg, lockSprite, 1f, new Color(0.85f, 0.88f, 0.94f, 0.95f));
+            lkImg.preserveAspect = true;
+            lkImg.raycastTarget = false;
+
+            // 캐릭터 이름 (Bold 해제 + 진한 외곽선)
+            TextMeshProUGUI nameTmp = CreateReadableNormalTMP(
+                "NameText", cardObj.transform, font, def.DisplayName, 21f,
+                new Color(0.95f, 0.97f, 1f, 1f), TextAlignmentOptions.Center, darkOutlineColor);
+            RectTransform nRt = nameTmp.rectTransform;
+            nRt.anchorMin = new Vector2(0f, 0f);
+            nRt.anchorMax = new Vector2(1f, 0f);
+            nRt.pivot = new Vector2(0.5f, 0f);
+            nRt.offsetMin = new Vector2(8f, 44f);
+            nRt.offsetMax = new Vector2(-8f, 78f);
+
+            // 보유/장착/잠금 상태 표시 (Bold 해제)
+            TextMeshProUGUI stateTmp = CreateReadableNormalTMP(
+                "StateText", cardObj.transform, font, "보유 중", 17f,
+                new Color(0.56f, 0.92f, 1f, 1f), TextAlignmentOptions.Center, darkOutlineColor);
+            RectTransform stRt = stateTmp.rectTransform;
+            stRt.anchorMin = new Vector2(0f, 0f);
+            stRt.anchorMax = new Vector2(1f, 0f);
+            stRt.pivot = new Vector2(0.5f, 0f);
+            stRt.offsetMin = new Vector2(8f, 14f);
+            stRt.offsetMax = new Vector2(-8f, 42f);
+
+            SerializedProperty elem = cardsProp.GetArrayElementAtIndex(i);
+            elem.FindPropertyRelative("button").objectReferenceValue = cardBtn;
+            elem.FindPropertyRelative("cardBg").objectReferenceValue = cardBg;
+            elem.FindPropertyRelative("accentBar").objectReferenceValue = accentImg;
+            elem.FindPropertyRelative("selectedFrame").objectReferenceValue = frameImg;
+            elem.FindPropertyRelative("nameText").objectReferenceValue = nameTmp;
+            elem.FindPropertyRelative("stateText").objectReferenceValue = stateTmp;
+            elem.FindPropertyRelative("lockBadge").objectReferenceValue = lockObj;
+        }
+
+        // ===== 2) 우측 상세 스탯 · 스킨 5종 · 장착 패널 =====
+        GameObject rightPanel = CreateUIObject("RightDetailPanel", root.transform);
+        RectTransform rpRt = rightPanel.GetComponent<RectTransform>();
+        rpRt.anchorMin = new Vector2(1f, 0.5f);
+        rpRt.anchorMax = new Vector2(1f, 0.5f);
+        rpRt.pivot = new Vector2(1f, 0.5f);
+        rpRt.anchoredPosition = new Vector2(-28f, -18f);
+        rpRt.sizeDelta = new Vector2(476f, 754f);
+        Image rpImg = rightPanel.AddComponent<Image>();
+        rpImg.color = new Color(0.06f, 0.10f, 0.19f, 0.93f);
+
+        // 우상단 [X] 닫기 버튼
+        Button closeBtn = CreateIconSquareButton("CloseButton", rightPanel.transform, "pink", LoadSprite(SpriteIconClose), new Vector2(58f, 58f));
+        RectTransform clsRt = closeBtn.GetComponent<RectTransform>();
+        clsRt.anchorMin = new Vector2(1f, 1f);
+        clsRt.anchorMax = new Vector2(1f, 1f);
+        clsRt.pivot = new Vector2(1f, 1f);
+        clsRt.anchoredPosition = new Vector2(-18f, -16f);
+
+        // 선택 캐릭터 이름 & 역할/스킨 부제 (Bold 해제 + 진한 외곽선)
+        TextMeshProUGUI detailName = CreateReadableNormalTMP(
+            "DetailNameText", rightPanel.transform, font, "스타 바바리안", 31f,
+            new Color(0.96f, 0.98f, 1f, 1f), TextAlignmentOptions.MidlineLeft, darkOutlineColor);
+        RectTransform dnRt = detailName.rectTransform;
+        dnRt.anchorMin = new Vector2(0f, 1f);
+        dnRt.anchorMax = new Vector2(1f, 1f);
+        dnRt.pivot = new Vector2(0f, 1f);
+        dnRt.offsetMin = new Vector2(26f, -64f);
+        dnRt.offsetMax = new Vector2(-88f, -16f);
+
+        TextMeshProUGUI detailRole = CreateReadableNormalTMP(
+            "DetailRoleText", rightPanel.transform, font, "밸런스 돌격형  |  스킨: 오리지널", 18f,
+            new Color(0.62f, 0.90f, 1f, 1f), TextAlignmentOptions.MidlineLeft, darkOutlineColor);
+        RectTransform drRt = detailRole.rectTransform;
+        drRt.anchorMin = new Vector2(0f, 1f);
+        drRt.anchorMax = new Vector2(1f, 1f);
+        drRt.pivot = new Vector2(0f, 1f);
+        drRt.offsetMin = new Vector2(26f, -94f);
+        drRt.offsetMax = new Vector2(-24f, -64f);
+
+        // 특징 설명 & 스탯 요약 카드
+        GameObject infoBox = CreateUIObject("DetailInfoBox", rightPanel.transform);
+        RectTransform ibRt = infoBox.GetComponent<RectTransform>();
+        ibRt.anchorMin = new Vector2(0f, 1f);
+        ibRt.anchorMax = new Vector2(1f, 1f);
+        ibRt.pivot = new Vector2(0.5f, 1f);
+        ibRt.offsetMin = new Vector2(24f, -246f);
+        ibRt.offsetMax = new Vector2(-24f, -104f);
+        Image ibImg = infoBox.AddComponent<Image>();
+        ibImg.color = new Color(0.10f, 0.15f, 0.26f, 0.92f);
+        ibImg.raycastTarget = false;
+
+        TextMeshProUGUI detailDesc = CreateReadableNormalTMP(
+            "DetailDescText", infoBox.transform, font, "", 18f,
+            new Color(0.90f, 0.94f, 0.98f, 1f), TextAlignmentOptions.TopLeft, darkOutlineColor);
+        detailDesc.textWrappingMode = TextWrappingModes.Normal;
+        RectTransform ddRt = detailDesc.rectTransform;
+        ddRt.anchorMin = new Vector2(0f, 1f);
+        ddRt.anchorMax = new Vector2(1f, 1f);
+        ddRt.pivot = new Vector2(0f, 1f);
+        ddRt.offsetMin = new Vector2(16f, -74f);
+        ddRt.offsetMax = new Vector2(-16f, -12f);
+
+        TextMeshProUGUI detailStats = CreateReadableNormalTMP(
+            "DetailStatsText", infoBox.transform, font, "", 18f,
+            new Color(0.98f, 0.88f, 0.56f, 1f), TextAlignmentOptions.MidlineLeft, darkOutlineColor);
+        RectTransform dstRt = detailStats.rectTransform;
+        dstRt.anchorMin = new Vector2(0f, 0f);
+        dstRt.anchorMax = new Vector2(1f, 0f);
+        dstRt.pivot = new Vector2(0f, 0f);
+        dstRt.offsetMin = new Vector2(16f, 10f);
+        dstRt.offsetMax = new Vector2(-16f, 64f);
+
+        // 스킨 섹션 헤더
+        TextMeshProUGUI skinHeader = CreateReadableNormalTMP(
+            "SkinSectionHeader", rightPanel.transform, font, "스킨 선택 (실시간 외형 미리보기)", 19f,
+            new Color(0.76f, 0.88f, 0.98f, 1f), TextAlignmentOptions.MidlineLeft, darkOutlineColor);
+        RectTransform shRt = skinHeader.rectTransform;
+        shRt.anchorMin = new Vector2(0f, 1f);
+        shRt.anchorMax = new Vector2(1f, 1f);
+        shRt.pivot = new Vector2(0f, 1f);
+        shRt.offsetMin = new Vector2(26f, -286f);
+        shRt.offsetMax = new Vector2(-24f, -256f);
+
+        // 스킨 5종 슬롯 (세로 5행)
+        int skinCount = HeroCustomizationCatalog.Skins.Length;
+        SerializedProperty skinsProp = so.FindProperty("skinSlots");
+        skinsProp.arraySize = skinCount;
+
+        const float slotH = 54f;
+        const float slotGap = 8f;
+        const float skinStartY = -296f;
+
+        for (int i = 0; i < skinCount; i++)
+        {
+            HeroCustomizationCatalog.SkinDef sDef = HeroCustomizationCatalog.Skins[i];
+            GameObject slotObj = CreateUIObject("SkinSlot_" + i, rightPanel.transform);
+            RectTransform slRt = slotObj.GetComponent<RectTransform>();
+            slRt.anchorMin = new Vector2(0f, 1f);
+            slRt.anchorMax = new Vector2(1f, 1f);
+            slRt.pivot = new Vector2(0.5f, 1f);
+            slRt.offsetMin = new Vector2(24f, skinStartY - i * (slotH + slotGap) - slotH);
+            slRt.offsetMax = new Vector2(-24f, skinStartY - i * (slotH + slotGap));
+
+            Image slotBg = slotObj.AddComponent<Image>();
+            slotBg.color = new Color(0.11f, 0.16f, 0.27f, 0.94f);
+            Button slotBtn = slotObj.AddComponent<Button>();
+            slotBtn.targetGraphic = slotBg;
+
+            GameObject sFrameObj = CreateUIObject("SelectedFrame", slotObj.transform);
+            StretchFull(sFrameObj.GetComponent<RectTransform>());
+            Image sFrameImg = sFrameObj.AddComponent<Image>();
+            sFrameImg.color = new Color(0.32f, 0.90f, 1f, 0.20f);
+            sFrameImg.raycastTarget = false;
+            Outline sBorder = sFrameObj.AddComponent<Outline>();
+            sBorder.effectColor = new Color(0.32f, 0.90f, 1f, 1f);
+            sBorder.effectDistance = new Vector2(2.5f, -2.5f);
+            sFrameObj.SetActive(false);
+
+            // 좌측 컬러 스와치
+            GameObject swatchObj = CreateUIObject("Swatch", slotObj.transform);
+            RectTransform swRt = swatchObj.GetComponent<RectTransform>();
+            swRt.anchorMin = new Vector2(0f, 0.5f);
+            swRt.anchorMax = new Vector2(0f, 0.5f);
+            swRt.pivot = new Vector2(0f, 0.5f);
+            swRt.anchoredPosition = new Vector2(16f, 0f);
+            swRt.sizeDelta = new Vector2(30f, 30f);
+            Image swImg = swatchObj.AddComponent<Image>();
+            swImg.color = sDef.SwatchColor;
+            swImg.raycastTarget = false;
+
+            TextMeshProUGUI sNameTmp = CreateReadableNormalTMP(
+                "NameText", slotObj.transform, font, sDef.DisplayName, 20f,
+                new Color(0.95f, 0.97f, 1f, 1f), TextAlignmentOptions.MidlineLeft, darkOutlineColor);
+            RectTransform snRt = sNameTmp.rectTransform;
+            snRt.anchorMin = new Vector2(0f, 0f);
+            snRt.anchorMax = new Vector2(1f, 1f);
+            snRt.offsetMin = new Vector2(60f, 0f);
+            snRt.offsetMax = new Vector2(-120f, 0f);
+
+            TextMeshProUGUI sStateTmp = CreateReadableNormalTMP(
+                "StateText", slotObj.transform, font, "보유", 17f,
+                new Color(0.56f, 0.92f, 1f, 1f), TextAlignmentOptions.MidlineRight, darkOutlineColor);
+            RectTransform ssRt = sStateTmp.rectTransform;
+            ssRt.anchorMin = new Vector2(1f, 0f);
+            ssRt.anchorMax = new Vector2(1f, 1f);
+            ssRt.offsetMin = new Vector2(-126f, 0f);
+            ssRt.offsetMax = new Vector2(-46f, 0f);
+
+            GameObject sLockObj = CreateUIObject("LockBadge", slotObj.transform);
+            RectTransform slkRt = sLockObj.GetComponent<RectTransform>();
+            slkRt.anchorMin = new Vector2(1f, 0.5f);
+            slkRt.anchorMax = new Vector2(1f, 0.5f);
+            slkRt.pivot = new Vector2(1f, 0.5f);
+            slkRt.anchoredPosition = new Vector2(-14f, 0f);
+            slkRt.sizeDelta = new Vector2(22f, 22f);
+            Image slkImg = sLockObj.AddComponent<Image>();
+            ApplySprite(slkImg, lockSprite, 1f, new Color(0.84f, 0.88f, 0.94f, 0.95f));
+            slkImg.preserveAspect = true;
+            slkImg.raycastTarget = false;
+
+            SerializedProperty elem = skinsProp.GetArrayElementAtIndex(i);
+            elem.FindPropertyRelative("button").objectReferenceValue = slotBtn;
+            elem.FindPropertyRelative("slotBg").objectReferenceValue = slotBg;
+            elem.FindPropertyRelative("swatchColor").objectReferenceValue = swImg;
+            elem.FindPropertyRelative("selectedFrame").objectReferenceValue = sFrameImg;
+            elem.FindPropertyRelative("nameText").objectReferenceValue = sNameTmp;
+            elem.FindPropertyRelative("stateText").objectReferenceValue = sStateTmp;
+            elem.FindPropertyRelative("lockBadge").objectReferenceValue = sLockObj;
+        }
+
+        // 하단 안내 문구 + [장착하기] 대형 버튼 (밝은 골드 버튼 위 짙은 회색 #263244 Non-Bold 텍스트로 선명한 가독성 확보)
+        TextMeshProUGUI actionStatus = CreateReadableNormalTMP(
+            "ActionStatusText", rightPanel.transform, font, "", 17f,
+            new Color(0.84f, 0.92f, 1f, 1f), TextAlignmentOptions.Center, darkOutlineColor);
+        RectTransform asRt = actionStatus.rectTransform;
+        asRt.anchorMin = new Vector2(0f, 0f);
+        asRt.anchorMax = new Vector2(1f, 0f);
+        asRt.pivot = new Vector2(0.5f, 0f);
+        asRt.offsetMin = new Vector2(20f, 108f);
+        asRt.offsetMax = new Vector2(-20f, 140f);
+
+        GameObject equipObj = CreateUIObject("EquipButton", rightPanel.transform);
+        RectTransform eqRt = equipObj.GetComponent<RectTransform>();
+        eqRt.anchorMin = new Vector2(0.5f, 0f);
+        eqRt.anchorMax = new Vector2(0.5f, 0f);
+        eqRt.pivot = new Vector2(0.5f, 0f);
+        eqRt.anchoredPosition = new Vector2(0f, 22f);
+        eqRt.sizeDelta = new Vector2(424f, 78f);
+        Image eqBg = equipObj.AddComponent<Image>();
+        eqBg.color = Color.white;
+        Button equipBtn = equipObj.AddComponent<Button>();
+        equipBtn.targetGraphic = eqBg;
+        ApplyButtonSprites(equipBtn, "large", "yellow-sparkle");
+
+        // 밝은 골드 버튼 위이므로 Bold 없이 짙은 회색(#263244)으로 또렷하게 표시합니다.
+        TextMeshProUGUI equipLbl = CreateTMP("Label", equipObj.transform, font, "장착하기", 28f, FontStyles.Normal, deepCharcoal, TextAlignmentOptions.Center);
+        StretchFull(equipLbl.rectTransform);
+
+        SetObjRef(so, "showcaseController", showcaseCtrl);
+        SetObjRef(so, "lobbyUIManager", lobbyMgr);
+        SetObjRef(so, "detailNameText", detailName);
+        SetObjRef(so, "detailRoleText", detailRole);
+        SetObjRef(so, "detailDescText", detailDesc);
+        SetObjRef(so, "detailStatsText", detailStats);
+        SetObjRef(so, "actionStatusText", actionStatus);
+        SetObjRef(so, "equipButton", equipBtn);
+        SetObjRef(so, "equipButtonLabel", equipLbl);
+        SetObjRef(so, "closeButton", closeBtn);
+        so.ApplyModifiedPropertiesWithoutUndo();
+
+        root.SetActive(false);
+        return ctrl;
+    }
+
+    // [28단계] Bold 를 해제(FontStyles.Normal)하고 진한 어두운 외곽선(Outline)을 붙여 가독성을 극대화한 TMP 생성 도우미입니다.
+    private static TextMeshProUGUI CreateReadableNormalTMP(
+        string name, Transform parent, TMP_FontAsset font, string text, float fontSize,
+        Color textColor, TextAlignmentOptions alignment, Color outlineColor)
+    {
+        TextMeshProUGUI tmp = CreateTMP(name, parent, font, text, fontSize, FontStyles.Normal, textColor, alignment);
+        Outline outline = tmp.gameObject.AddComponent<Outline>();
+        outline.effectColor = outlineColor;
+        outline.effectDistance = new Vector2(1.5f, -1.5f);
+        return tmp;
     }
 
     private static SettingsPopupUI InstantiateOrReplaceSettingsPopup(Transform parent, GameObject settingsPrefab, bool showLeaveMatch)

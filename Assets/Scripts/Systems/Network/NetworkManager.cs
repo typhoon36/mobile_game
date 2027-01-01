@@ -1005,6 +1005,93 @@ public class NetworkManager : MonoBehaviour
         }
     }
 
+    // ===== [28단계] 로비 캐릭터 및 스킨 장착 변경 (HTTP POST /lobby/equip + Protobuf) =====
+    public void EquipLobbyItem(string characterId, string skinId, Action<EquipItemRes, string> onDone)
+    {
+        if (onDone == null) return;
+        StartCoroutine(EquipLobbyItemRoutine(characterId, skinId, onDone));
+    }
+
+    private IEnumerator EquipLobbyItemRoutine(string characterId, string skinId, Action<EquipItemRes, string> onDone)
+    {
+        if (string.IsNullOrEmpty(sessionToken))
+        {
+            bool loginOk = false;
+            yield return LoginOnce(ok => loginOk = ok);
+            if (!loginOk)
+            {
+                onDone(null, "서버 로그인에 실패했습니다.");
+                yield break;
+            }
+        }
+
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            EquipItemReq reqMsg = new EquipItemReq
+            {
+                CharacterId = characterId ?? "",
+                SkinId = skinId ?? ""
+            };
+            byte[] bodyBytes = reqMsg.ToByteArray();
+
+            using (UnityWebRequest request = new UnityWebRequest(httpBaseUrl + "/lobby/equip", UnityWebRequest.kHttpVerbPOST))
+            {
+                request.uploadHandler = new UploadHandlerRaw(bodyBytes);
+                request.downloadHandler = new DownloadHandlerBuffer();
+                request.SetRequestHeader("Content-Type", "application/x-protobuf");
+                request.SetRequestHeader("Authorization", "Bearer " + sessionToken);
+                request.timeout = 5;
+
+                if (ShouldAllowSelfSigned(httpBaseUrl))
+                {
+                    request.certificateHandler = new DevAcceptAllCertificates();
+                    request.disposeCertificateHandlerOnDispose = true;
+                }
+
+                yield return request.SendWebRequest();
+
+                // 세션 토큰 만료(401) 시 1회 자동 재로그인 후 즉시 재시도합니다.
+                if (request.responseCode == 401 && attempt == 0)
+                {
+                    sessionToken = "";
+                    bool reLoginOk = false;
+                    yield return LoginOnce(ok => reLoginOk = ok);
+                    if (reLoginOk) continue;
+                    onDone(null, "세션이 만료되어 재로그인에 실패했습니다.");
+                    yield break;
+                }
+
+                if (request.result != UnityWebRequest.Result.Success)
+                {
+                    Debug.LogWarning("[장착 변경 실패] HTTP 오류: " + request.error);
+                    onDone(null, "서버와 통신하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+                    yield break;
+                }
+
+                EquipItemRes res;
+                try
+                {
+                    res = EquipItemRes.Parser.ParseFrom(request.downloadHandler.data);
+                }
+                catch (Exception e)
+                {
+                    Debug.LogError("[장착 변경 실패] 응답 해석 오류: " + e.Message);
+                    onDone(null, "서버 응답을 해석하지 못했습니다.");
+                    yield break;
+                }
+
+                if (res != null && res.Profile != null)
+                {
+                    playerProfile.ApplyFromProto(res.Profile);
+                    OnProfileUpdated?.Invoke(playerProfile);
+                }
+
+                onDone(res, res != null && !res.Success ? res.Message : "");
+                yield break;
+            }
+        }
+    }
+
     // ===== 웹소켓 연결 1회 시도 =====
     private async void ConnectWebSocket()
     {
