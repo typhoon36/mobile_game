@@ -865,7 +865,11 @@ public class NetworkManager : MonoBehaviour
             Debug.Log("[에디터 테스트] 가상 기기 ID = " + deviceId);
 #endif
         }
-        LoginRequest loginReq = new LoginRequest { DeviceId = deviceId };
+        LoginRequest loginReq = new LoginRequest
+        {
+            DeviceId = deviceId,
+            Nickname = Nickname ?? ""
+        };
         byte[] bodyBytes = loginReq.ToByteArray();
         Debug.Log($"[유니티 전송] URL='{httpBaseUrl}/login', 바이트={bodyBytes.Length}, ID='{loginReq.DeviceId}'");
         using (UnityWebRequest request = new UnityWebRequest(httpBaseUrl + "/login", UnityWebRequest.kHttpVerbPOST))
@@ -912,6 +916,93 @@ public class NetworkManager : MonoBehaviour
                 + ", 해금=" + playerProfile.UnlockedCount + "개");
         }
         onDone(true);
+    }
+
+    // ===== [27단계] 로비 전적(최근 10경기) 및 트로피 리더보드 TOP 10 조회 (HTTP POST + Protobuf) =====
+    public void FetchLobbyProfile(Action<GetLobbyProfileRes, string> onDone, int historyLimit = 10, int leaderboardLimit = 10)
+    {
+        if (onDone == null) return;
+        StartCoroutine(FetchLobbyProfileRoutine(onDone, historyLimit, leaderboardLimit));
+    }
+
+    private IEnumerator FetchLobbyProfileRoutine(Action<GetLobbyProfileRes, string> onDone, int historyLimit, int leaderboardLimit)
+    {
+        if (string.IsNullOrEmpty(sessionToken))
+        {
+            bool loginOk = false;
+            yield return LoginOnce(ok => loginOk = ok);
+            if (!loginOk)
+            {
+                onDone(null, "서버 로그인에 실패했습니다.");
+                yield break;
+            }
+        }
+
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            GetLobbyProfileReq reqMsg = new GetLobbyProfileReq
+            {
+                HistoryLimit = historyLimit,
+                LeaderboardLimit = leaderboardLimit
+            };
+            byte[] bodyBytes = reqMsg.ToByteArray();
+
+            using (UnityWebRequest request = new UnityWebRequest(httpBaseUrl + "/lobby/profile", UnityWebRequest.kHttpVerbPOST))
+            {
+                request.uploadHandler = new UploadHandlerRaw(bodyBytes);
+                request.downloadHandler = new DownloadHandlerBuffer();
+                request.SetRequestHeader("Content-Type", "application/x-protobuf");
+                request.SetRequestHeader("Authorization", "Bearer " + sessionToken);
+                request.timeout = 5;
+
+                if (ShouldAllowSelfSigned(httpBaseUrl))
+                {
+                    request.certificateHandler = new DevAcceptAllCertificates();
+                    request.disposeCertificateHandlerOnDispose = true;
+                }
+
+                yield return request.SendWebRequest();
+
+                // 세션 토큰 만료(401) 시 1회 자동 재로그인 후 즉시 재시도합니다.
+                if (request.responseCode == 401 && attempt == 0)
+                {
+                    sessionToken = "";
+                    bool reLoginOk = false;
+                    yield return LoginOnce(ok => reLoginOk = ok);
+                    if (reLoginOk) continue;
+                    onDone(null, "세션이 만료되어 재로그인에 실패했습니다.");
+                    yield break;
+                }
+
+                if (request.result != UnityWebRequest.Result.Success)
+                {
+                    Debug.LogWarning("[로비 조회 실패] HTTP 오류: " + request.error);
+                    onDone(null, "서버와 통신하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+                    yield break;
+                }
+
+                GetLobbyProfileRes res;
+                try
+                {
+                    res = GetLobbyProfileRes.Parser.ParseFrom(request.downloadHandler.data);
+                }
+                catch (Exception e)
+                {
+                    Debug.LogError("[로비 조회 실패] 응답 해석 오류: " + e.Message);
+                    onDone(null, "서버 응답을 해석하지 못했습니다.");
+                    yield break;
+                }
+
+                if (res != null && res.Success && res.Profile != null)
+                {
+                    playerProfile.ApplyFromProto(res.Profile);
+                    OnProfileUpdated?.Invoke(playerProfile);
+                }
+
+                onDone(res, res != null && !res.Success ? res.Message : "");
+                yield break;
+            }
+        }
     }
 
     // ===== 웹소켓 연결 1회 시도 =====
