@@ -50,7 +50,9 @@ public sealed class PlayerProfileData
         unlockedList.Clear();
         unlockedSet.Clear();
         AddUnlockedInternal(DefaultCharacterId);
+        AddUnlockedInternal(HeroCustomizationCatalog.StarterCharacterId2);
         AddUnlockedInternal(DefaultSkinId);
+        AddUnlockedInternal(HeroCustomizationCatalog.StarterSkinId2);
     }
 
     // 서버 LoginResponse.Profile(Protobuf UserProfile) 을 안전하게 반영합니다.
@@ -76,9 +78,11 @@ public sealed class PlayerProfileData
                 AddUnlockedInternal(proto.UnlockedItems[i]);
             }
         }
-        // 기본 캐릭터·스킨은 어떤 상황에서도 해금 목록에 보장합니다.
+        // 기본 지급 캐릭터(2종)·스킨(2종)은 어떤 상황에서도 해금 목록에 보장합니다.
         AddUnlockedInternal(DefaultCharacterId);
+        AddUnlockedInternal(HeroCustomizationCatalog.StarterCharacterId2);
         AddUnlockedInternal(DefaultSkinId);
+        AddUnlockedInternal(HeroCustomizationCatalog.StarterSkinId2);
 
         string eqChar = string.IsNullOrWhiteSpace(proto.EquippedCharacter) ? DefaultCharacterId : proto.EquippedCharacter.Trim();
         string eqSkin = string.IsNullOrWhiteSpace(proto.EquippedSkin) ? DefaultSkinId : proto.EquippedSkin.Trim();

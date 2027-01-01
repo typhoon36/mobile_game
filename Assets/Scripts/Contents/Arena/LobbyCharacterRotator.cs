@@ -40,6 +40,14 @@ public class LobbyCharacterRotator : MonoBehaviour
         }
     }
 
+    // [28단계] 로비 단상 앵커(showcasePivot)로 회전 대상을 연결해 캐릭터 교체 시에도 360도 각도를 유지합니다.
+    public void SetTargetTransform(Transform newTarget)
+    {
+        if (newTarget == null) return;
+        targetTransform = newTarget;
+        initialYaw = targetTransform.localEulerAngles.y;
+    }
+
     // 캐릭터 회전 각도를 로비 기본 정면 각도로 되돌립니다.
     public void ResetRotation()
     {
