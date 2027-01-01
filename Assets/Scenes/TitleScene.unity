@@ -12706,6 +12706,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1869385759}
   - component: {fileID: 1869385760}
+  - component: {fileID: 1869385761}
   m_Layer: 5
   m_Name: TitleUI_Root
   m_TagString: Untagged
@@ -12770,6 +12771,20 @@ MonoBehaviour:
   normalColor: {r: 0.85, g: 0.92, b: 1, a: 1}
   errorColor: {r: 1, g: 0.4, b: 0.4, a: 1}
   okColor: {r: 0.5, g: 1, b: 0.6, a: 1}
+--- !u!114 &1869385761
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1869385758}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 31efd4ee31370584a9ddbb12c5470b48, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SafeAreaFitter
+  conformX: 1
+  conformY: 1
 --- !u!1 &1917900491
 GameObject:
   m_ObjectHideFlags: 0
