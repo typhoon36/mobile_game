@@ -1092,6 +1092,93 @@ public class NetworkManager : MonoBehaviour
         }
     }
 
+    // ===== [29단계] 상점 아이템(캐릭터/스킨) 구매 트랜잭션 (HTTP POST /lobby/purchase + Protobuf) =====
+    public void PurchaseLobbyItem(string itemId, Action<PurchaseItemRes, string> onDone)
+    {
+        if (onDone == null) return;
+        StartCoroutine(PurchaseLobbyItemRoutine(itemId, onDone));
+    }
+
+    private IEnumerator PurchaseLobbyItemRoutine(string itemId, Action<PurchaseItemRes, string> onDone)
+    {
+        if (string.IsNullOrEmpty(sessionToken))
+        {
+            bool loginOk = false;
+            yield return LoginOnce(ok => loginOk = ok);
+            if (!loginOk)
+            {
+                onDone(null, "서버 로그인에 실패했습니다.");
+                yield break;
+            }
+        }
+
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            PurchaseItemReq reqMsg = new PurchaseItemReq
+            {
+                ItemId = itemId ?? ""
+            };
+            byte[] bodyBytes = reqMsg.ToByteArray();
+
+            using (UnityWebRequest request = new UnityWebRequest(httpBaseUrl + "/lobby/purchase", UnityWebRequest.kHttpVerbPOST))
+            {
+                request.uploadHandler = new UploadHandlerRaw(bodyBytes);
+                request.downloadHandler = new DownloadHandlerBuffer();
+                request.SetRequestHeader("Content-Type", "application/x-protobuf");
+                request.SetRequestHeader("Authorization", "Bearer " + sessionToken);
+                request.timeout = 5;
+
+                if (ShouldAllowSelfSigned(httpBaseUrl))
+                {
+                    request.certificateHandler = new DevAcceptAllCertificates();
+                    request.disposeCertificateHandlerOnDispose = true;
+                }
+
+                yield return request.SendWebRequest();
+
+                // 세션 토큰 만료(401) 시 1회 자동 재로그인 후 즉시 재시도합니다.
+                if (request.responseCode == 401 && attempt == 0)
+                {
+                    sessionToken = "";
+                    bool reLoginOk = false;
+                    yield return LoginOnce(ok => reLoginOk = ok);
+                    if (reLoginOk) continue;
+                    onDone(null, "세션이 만료되어 재로그인에 실패했습니다.");
+                    yield break;
+                }
+
+                if (request.result != UnityWebRequest.Result.Success)
+                {
+                    Debug.LogWarning("[상점 구매 실패] HTTP 오류: " + request.error);
+                    onDone(null, "서버와 통신하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+                    yield break;
+                }
+
+                PurchaseItemRes res;
+                try
+                {
+                    res = PurchaseItemRes.Parser.ParseFrom(request.downloadHandler.data);
+                }
+                catch (Exception e)
+                {
+                    Debug.LogError("[상점 구매 실패] 응답 해석 오류: " + e.Message);
+                    onDone(null, "서버 응답을 해석하지 못했습니다.");
+                    yield break;
+                }
+
+                // 서버 DB 에 영구 반영된 최신 재화·해금 목록을 즉시 클라이언트에 동기화합니다.
+                if (res != null && res.Profile != null)
+                {
+                    playerProfile.ApplyFromProto(res.Profile);
+                    OnProfileUpdated?.Invoke(playerProfile);
+                }
+
+                onDone(res, res != null && !res.Success ? res.Message : "");
+                yield break;
+            }
+        }
+    }
+
     // ===== 웹소켓 연결 1회 시도 =====
     private async void ConnectWebSocket()
     {

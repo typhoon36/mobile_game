@@ -30,6 +30,7 @@ public class LobbyUIManager : MonoBehaviour
     [SerializeField] private Button leaderboardButton;                // 랭킹 바로가기 버튼입니다. (선택, 리더보드 탭으로 오픈)
     [SerializeField] private LobbyProfilePopupUI profilePopup;        // 최근 10경기 전적 & 트로피 TOP 10 2탭 팝업입니다.
     [SerializeField] private LobbyCharacterSelectUI characterSelectUI;// [28단계] 캐릭터 & 스킨 선택 창입니다.
+    [SerializeField] private LobbyShopUI shopUI;                      // [29단계] 상점 UI 입니다.
     [SerializeField] private Button characterButton;                  // 좌측 사이드 도크 [캐릭터] 버튼입니다. (28단계 연결용)
     [SerializeField] private Button shopButton;                       // 좌측 사이드 도크 [상점] 버튼입니다. (29단계 연결용)
     [SerializeField] private Button modeSelectButton;                 // 우하단 [모드 선택] 배너 카드 버튼입니다.
@@ -98,6 +99,10 @@ public class LobbyUIManager : MonoBehaviour
         if (characterSelectUI != null)
         {
             characterSelectUI.Close();
+        }
+        if (shopUI != null)
+        {
+            shopUI.Close();
         }
         if (settingsPopup != null)
         {
@@ -174,7 +179,11 @@ public class LobbyUIManager : MonoBehaviour
         // PC 테스트 편의: ESC 키로 열린 팝업 우선 닫기 → 사운드 설정 토글
         if (IsEscapePressedThisFrame())
         {
-            if (characterSelectUI != null && characterSelectUI.IsOpen)
+            if (shopUI != null && shopUI.IsOpen)
+            {
+                shopUI.Close();
+            }
+            else if (characterSelectUI != null && characterSelectUI.IsOpen)
             {
                 characterSelectUI.Close();
             }
@@ -239,6 +248,7 @@ public class LobbyUIManager : MonoBehaviour
                 cachedElapsedSec = -1;
                 if (profilePopup != null && profilePopup.IsOpen) profilePopup.Close();
                 if (characterSelectUI != null && characterSelectUI.IsOpen) characterSelectUI.Close();
+                if (shopUI != null && shopUI.IsOpen) shopUI.Close();
             }
             if (matchingOverlay != null) matchingOverlay.SetActive(mm);
             if (backdropCamera != null) backdropCamera.SetFocusBoost(mm);
@@ -337,6 +347,7 @@ public class LobbyUIManager : MonoBehaviour
     {
         if (profilePopup != null && profilePopup.IsOpen) profilePopup.Close();
         if (characterSelectUI != null && characterSelectUI.IsOpen) characterSelectUI.Close();
+        if (shopUI != null && shopUI.IsOpen) shopUI.Close();
         if (settingsPopup != null) settingsPopup.Toggle();
     }
 
@@ -348,6 +359,7 @@ public class LobbyUIManager : MonoBehaviour
             return;
         }
         if (characterSelectUI != null && characterSelectUI.IsOpen) characterSelectUI.Close();
+        if (shopUI != null && shopUI.IsOpen) shopUI.Close();
         if (settingsPopup != null) settingsPopup.Close();
         profilePopup.Open(false);
     }
@@ -356,6 +368,7 @@ public class LobbyUIManager : MonoBehaviour
     {
         if (profilePopup == null) return;
         if (characterSelectUI != null && characterSelectUI.IsOpen) characterSelectUI.Close();
+        if (shopUI != null && shopUI.IsOpen) shopUI.Close();
         if (settingsPopup != null) settingsPopup.Close();
         profilePopup.Open(true);
     }
@@ -370,6 +383,7 @@ public class LobbyUIManager : MonoBehaviour
         if (characterSelectUI != null)
         {
             if (profilePopup != null && profilePopup.IsOpen) profilePopup.Close();
+            if (shopUI != null && shopUI.IsOpen) shopUI.Close();
             if (settingsPopup != null) settingsPopup.Close();
             if (characterSelectUI.IsOpen) characterSelectUI.Close();
             else characterSelectUI.Open();
@@ -385,7 +399,26 @@ public class LobbyUIManager : MonoBehaviour
             OnShopMenuRequested.Invoke();
             return;
         }
-        ShowToast("아레나 상점(29단계)이 곧 오픈됩니다!");
+        if (shopUI != null)
+        {
+            if (profilePopup != null && profilePopup.IsOpen) profilePopup.Close();
+            if (characterSelectUI != null && characterSelectUI.IsOpen) characterSelectUI.Close();
+            if (settingsPopup != null) settingsPopup.Close();
+            if (shopUI.IsOpen) shopUI.Close();
+            else shopUI.Open(false, null);
+            return;
+        }
+        ShowToast("아레나 상점이 연결되지 않았습니다.");
+    }
+
+    // [29단계] 캐릭터 선택 창 등 외부에서 특정 잠금 아이템을 선택 상태로 상점을 바로 엽니다.
+    public void OpenShopForItem(string itemId)
+    {
+        if (shopUI == null) return;
+        if (profilePopup != null && profilePopup.IsOpen) profilePopup.Close();
+        if (characterSelectUI != null && characterSelectUI.IsOpen) characterSelectUI.Close();
+        if (settingsPopup != null) settingsPopup.Close();
+        shopUI.Open(HeroCustomizationCatalog.IsSkinId(itemId), itemId);
     }
 
     private void OnModeSelectClicked()

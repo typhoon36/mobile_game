@@ -38,7 +38,8 @@ public class LobbyCharacterSelectUI : MonoBehaviour
     // ===== Inspector 연결 슬롯 =====
     [Header("연동 컨트롤러")]
     [SerializeField] private LobbyHeroShowcaseController showcaseController; // 중앙 3D 단상 쇼케이스 컨트롤러입니다.
-    [SerializeField] private LobbyUIManager lobbyUIManager;                  // 토스트 안내용 로비 UI 매니저입니다.
+    [SerializeField] private LobbyUIManager lobbyUIManager;                  // 토스트 안내 및 상점 바로가기용 로비 UI 매니저입니다.
+    [SerializeField] private LobbyShopUI shopUI;                             // [29단계] 잠긴 항목 클릭 시 상점 바로가기 연동용입니다.
 
     [Header("좌측 캐릭터 카드 6종")]
     [SerializeField] private CharacterCardView[] characterCards;
@@ -194,7 +195,20 @@ public class LobbyCharacterSelectUI : MonoBehaviour
         bool skinUnlocked = IsItemUnlocked(profile, previewSkinId);
         if (!charUnlocked || !skinUnlocked)
         {
-            SetActionStatus("잠긴 캐릭터 또는 스킨은 상점(29단계)에서 먼저 해금해야 합니다.");
+            // [29단계] 잠긴 캐릭터/스킨 상태에서 버튼을 누르면 해당 상품이 선택된 상태로 상점을 즉시 엽니다.
+            string lockedTargetId = !charUnlocked ? previewCharacterId : previewSkinId;
+            if (lobbyUIManager != null)
+            {
+                lobbyUIManager.OpenShopForItem(lockedTargetId);
+                return;
+            }
+            if (shopUI != null)
+            {
+                Close();
+                shopUI.Open(HeroCustomizationCatalog.IsSkinId(lockedTargetId), lockedTargetId);
+                return;
+            }
+            SetActionStatus("잠긴 캐릭터 또는 스킨은 상점에서 먼저 해금해야 합니다.");
             AudioManager.Sfx(SfxType.UiError);
             return;
         }
@@ -388,19 +402,20 @@ public class LobbyCharacterSelectUI : MonoBehaviour
             }
         }
 
-        // 4) 하단 [장착하기] 버튼 상태 갱신
+        // 4) 하단 [장착하기] / [상점에서 해금] 버튼 상태 갱신
         bool selCharUnlocked = IsItemUnlocked(profile, previewCharacterId);
         bool selSkinUnlocked = IsItemUnlocked(profile, previewSkinId);
         bool bothUnlocked = selCharUnlocked && selSkinUnlocked;
         bool alreadyEquipped = IsAlreadyEquipped(profile, previewCharacterId, previewSkinId);
+        bool canJumpToShop = !bothUnlocked && (lobbyUIManager != null || shopUI != null);
 
         if (equipButton != null)
         {
-            equipButton.interactable = !isSavingEquip && bothUnlocked && !alreadyEquipped;
+            equipButton.interactable = !isSavingEquip && (canJumpToShop || (bothUnlocked && !alreadyEquipped));
         }
         if (equipButtonLabel != null && !isSavingEquip)
         {
-            if (!bothUnlocked) equipButtonLabel.text = "상점에서 해금 (29단계)";
+            if (!bothUnlocked) equipButtonLabel.text = canJumpToShop ? "상점에서 해금하기" : "상점에서 해금";
             else if (alreadyEquipped) equipButtonLabel.text = "장착 중";
             else equipButtonLabel.text = "장착하기";
         }

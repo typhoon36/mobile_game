@@ -240,6 +240,18 @@ public static class ArenaUIAndBackdropSetupTool
         Debug.Log("[ArenaSetup] BatchAttachSafeAreaToTitleSceneOnly 완료 (기존 배치 100% 보존, SafeAreaFitter 만 부착).");
     }
 
+    // [29단계 보호] TitleScene.unity 는 단 1줄도 건드리지 않고 LobbyScene.unity 만 상점 UI(LobbyShopUI) 포함 전체 로비로 갱신·저장합니다.
+    public static void BatchSetupLobbyStep29()
+    {
+        ConfigureSpaceSkyboxMaterial();
+        EnsureStarfieldMaterial();
+        GameObject prefab = EnsureSettingsPrefabLoaded();
+        SetupLobbySceneInternal(prefab);
+        AssetDatabase.SaveAssets();
+        AssetDatabase.Refresh();
+        Debug.Log("[ArenaSetup] BatchSetupLobbyStep29 완료 (TitleScene 무변경 보호, LobbyScene 만 저장됨).");
+    }
+
     // [28단계 보호] TitleScene.unity 는 단 1줄도 건드리지 않고 LobbyScene.unity 만 캐릭터/스킨 선택 창 및 3D 쇼케이스로 갱신·저장합니다.
     public static void BatchSetupLobbyStep28()
     {
@@ -1030,6 +1042,7 @@ public static class ArenaUIAndBackdropSetupTool
             DestroyChildIfExists(uiRoot, "LobbyToast");
             DestroyChildIfExists(uiRoot, "LobbyProfilePopup");
             DestroyChildIfExists(uiRoot, "LobbyCharacterSelectUI");
+            DestroyChildIfExists(uiRoot, "LobbyShopUI");
 
             // ===== [상단 좌측] 클릭형 프로필 배지 (닉네임 + 트로피 + 전적/리더보드 팝업 오픈) =====
             GameObject badgeObj = CreateUIObject("ProfileBadgeButton", uiRoot);
@@ -1298,6 +1311,15 @@ public static class ArenaUIAndBackdropSetupTool
             // ===== [28단계 캐릭터 & 스킨 선택 좌·우 분할 팝업] =====
             LobbyCharacterSelectUI characterSelectUI = BuildLobbyCharacterSelectUI(uiRoot, font, showcaseCtrl, lobbyMgr);
 
+            // ===== [29단계 상점 좌·우 분할 팝업 (코인·보석 구매 + 3D 미리보기)] =====
+            LobbyShopUI shopUI = BuildLobbyShopUI(uiRoot, font, showcaseCtrl, lobbyMgr);
+            if (characterSelectUI != null && shopUI != null)
+            {
+                SerializedObject csSo = new SerializedObject(characterSelectUI);
+                SetObjRef(csSo, "shopUI", shopUI);
+                csSo.ApplyModifiedPropertiesWithoutUndo();
+            }
+
             // 매칭 오버레이의 [매칭 취소] 버튼 4-State 스프라이트 완성 및 최상단 정렬
             Transform overlayTf = uiRoot.Find("MatchingOverlay");
             if (overlayTf != null)
@@ -1329,6 +1351,7 @@ public static class ArenaUIAndBackdropSetupTool
                 SetObjRef(so, "leaderboardButton", leaderboardBtn);
                 SetObjRef(so, "profilePopup", profilePopup);
                 SetObjRef(so, "characterSelectUI", characterSelectUI);
+                SetObjRef(so, "shopUI", shopUI);
                 SetObjRef(so, "characterButton", characterBtn);
                 SetObjRef(so, "shopButton", shopBtn);
                 SetObjRef(so, "modeSelectButton", modeBtn);
@@ -3078,6 +3101,377 @@ public static class ArenaUIAndBackdropSetupTool
         outline.effectColor = outlineColor;
         outline.effectDistance = new Vector2(1.5f, -1.5f);
         return tmp;
+    }
+
+    // [29단계] 중앙 3D 단상을 비워 두는 좌·우 분할형 상점 UI(LobbyShopUI)를 자동 조립합니다.
+    // 가독성 기준: 모든 텍스트는 Bold 해제(FontStyles.Normal), 밝은 슬롯/골드 버튼은 짙은 회색(#1E293B), 어두운 패널 위 밝은 텍스트는 진한 외곽선(#0B1222)을 적용합니다.
+    private static LobbyShopUI BuildLobbyShopUI(
+        Transform parent, TMP_FontAsset font, LobbyHeroShowcaseController showcaseCtrl, LobbyUIManager lobbyMgr)
+    {
+        GameObject root = CreateUIObject("LobbyShopUI", parent);
+        StretchFull(root.GetComponent<RectTransform>());
+        LobbyShopUI ctrl = root.AddComponent<LobbyShopUI>();
+
+        Color darkOutlineColor = new Color32(11, 18, 34, 245); // #0B1222
+        Color deepSlateText = new Color32(30, 41, 59, 255);    // #1E293B (밝은 슬롯·골드 버튼 위 고대비 짙은 회색)
+        Sprite checkSprite = LoadSprite(SpriteIconAstronaut);
+
+        // ===== 1) 좌측 상점 진열장 패널 (상단 2탭 + 보유 재화 + 6칸 그리드) =====
+        GameObject leftPanel = CreateUIObject("LeftShopPanel", root.transform);
+        RectTransform lpRt = leftPanel.GetComponent<RectTransform>();
+        lpRt.anchorMin = new Vector2(0f, 0.5f);
+        lpRt.anchorMax = new Vector2(0f, 0.5f);
+        lpRt.pivot = new Vector2(0f, 0.5f);
+        lpRt.anchoredPosition = new Vector2(28f, -18f);
+        lpRt.sizeDelta = new Vector2(460f, 754f);
+        Image lpImg = leftPanel.AddComponent<Image>();
+        lpImg.color = new Color(0.06f, 0.10f, 0.19f, 0.93f);
+
+        TextMeshProUGUI shopHeader = CreateReadableNormalTMP(
+            "ShopHeader", leftPanel.transform, font, "아레나 상점", 30f,
+            new Color(0.95f, 0.97f, 1f, 1f), TextAlignmentOptions.MidlineLeft, darkOutlineColor);
+        RectTransform shRt = shopHeader.rectTransform;
+        shRt.anchorMin = new Vector2(0f, 1f);
+        shRt.anchorMax = new Vector2(1f, 1f);
+        shRt.pivot = new Vector2(0f, 1f);
+        shRt.offsetMin = new Vector2(24f, -62f);
+        shRt.offsetMax = new Vector2(-20f, -14f);
+
+        TextMeshProUGUI balanceTmp = CreateReadableNormalTMP(
+            "BalanceSummaryText", leftPanel.transform, font, "보유 코인: 0   ·   보유 보석: 0", 17f,
+            new Color(1.00f, 0.88f, 0.46f, 1f), TextAlignmentOptions.MidlineLeft, darkOutlineColor);
+        RectTransform bsRt = balanceTmp.rectTransform;
+        bsRt.anchorMin = new Vector2(0f, 1f);
+        bsRt.anchorMax = new Vector2(1f, 1f);
+        bsRt.pivot = new Vector2(0f, 1f);
+        bsRt.offsetMin = new Vector2(24f, -90f);
+        bsRt.offsetMax = new Vector2(-20f, -62f);
+
+        // 상단 2탭 버튼 ([캐릭터] / [스킨], Non-Bold)
+        Image charTabBg;
+        TextMeshProUGUI charTabLbl;
+        Button charTabBtn = CreateShopTabButton("CharacterTabButton", leftPanel.transform, font, new Vector2(-104f, -124f), new Vector2(200f, 46f), "캐릭터", darkOutlineColor, out charTabBg, out charTabLbl);
+
+        Image skinTabBg;
+        TextMeshProUGUI skinTabLbl;
+        Button skinTabBtn = CreateShopTabButton("SkinTabButton", leftPanel.transform, font, new Vector2(104f, -124f), new Vector2(200f, 46f), "스킨", darkOutlineColor, out skinTabBg, out skinTabLbl);
+
+        // 2×3 상품 카드 그리드 (고정 6칸 재사용)
+        SerializedObject so = new SerializedObject(ctrl);
+        SerializedProperty cardsProp = so.FindProperty("productCards");
+        const int cardSlotsCount = 6;
+        cardsProp.arraySize = cardSlotsCount;
+
+        const float cardW = 198f;
+        const float cardH = 182f;
+        const float gapX = 16f;
+        const float gapY = 14f;
+        const float gridStartX = 24f;
+        const float gridStartY = -160f;
+
+        for (int i = 0; i < cardSlotsCount; i++)
+        {
+            int col = i % 2;
+            int row = i / 2;
+
+            GameObject cardObj = CreateUIObject("ShopCard_" + i, leftPanel.transform);
+            RectTransform cRt = cardObj.GetComponent<RectTransform>();
+            cRt.anchorMin = new Vector2(0f, 1f);
+            cRt.anchorMax = new Vector2(0f, 1f);
+            cRt.pivot = new Vector2(0f, 1f);
+            cRt.anchoredPosition = new Vector2(gridStartX + col * (cardW + gapX), gridStartY - row * (cardH + gapY));
+            cRt.sizeDelta = new Vector2(cardW, cardH);
+
+            Image cardBg = cardObj.AddComponent<Image>();
+            cardBg.color = new Color(0.11f, 0.16f, 0.27f, 0.94f);
+            Button cardBtn = cardObj.AddComponent<Button>();
+            cardBtn.targetGraphic = cardBg;
+
+            // 선택 강조 배경 프레임 (활성 시 #1E293B 텍스트로 전환됨)
+            GameObject frameObj = CreateUIObject("SelectedFrame", cardObj.transform);
+            StretchFull(frameObj.GetComponent<RectTransform>());
+            Image frameImg = frameObj.AddComponent<Image>();
+            frameImg.color = new Color(0.38f, 0.88f, 1.00f, 1f);
+            frameImg.raycastTarget = false;
+            frameObj.SetActive(false);
+
+            // 상단 컬러 포인트 바
+            GameObject accentObj = CreateUIObject("AccentBar", cardObj.transform);
+            RectTransform accRt = accentObj.GetComponent<RectTransform>();
+            accRt.anchorMin = new Vector2(0f, 1f);
+            accRt.anchorMax = new Vector2(1f, 1f);
+            accRt.pivot = new Vector2(0.5f, 1f);
+            accRt.offsetMin = new Vector2(0f, -9f);
+            accRt.offsetMax = Vector2.zero;
+            Image accentImg = accentObj.AddComponent<Image>();
+            accentImg.color = Color.white;
+            accentImg.raycastTarget = false;
+
+            // 중앙 아이콘 / 스킨 컬러 스와치
+            GameObject iconObj = CreateUIObject("IconOrSwatch", cardObj.transform);
+            RectTransform icRt = iconObj.GetComponent<RectTransform>();
+            icRt.anchorMin = new Vector2(0.5f, 0.5f);
+            icRt.anchorMax = new Vector2(0.5f, 0.5f);
+            icRt.pivot = new Vector2(0.5f, 0.5f);
+            icRt.anchoredPosition = new Vector2(0f, 22f);
+            icRt.sizeDelta = new Vector2(58f, 58f);
+            Image icImg = iconObj.AddComponent<Image>();
+            ApplySprite(icImg, checkSprite, 1f, Color.white);
+            icImg.preserveAspect = true;
+            icImg.raycastTarget = false;
+
+            // 우상단 보유 완료 배지 (밝은 민트 배경 + #1E293B Non-Bold 글자)
+            GameObject ownedObj = CreateUIObject("OwnedBadge", cardObj.transform);
+            RectTransform owRt = ownedObj.GetComponent<RectTransform>();
+            owRt.anchorMin = new Vector2(1f, 1f);
+            owRt.anchorMax = new Vector2(1f, 1f);
+            owRt.pivot = new Vector2(1f, 1f);
+            owRt.anchoredPosition = new Vector2(-8f, -14f);
+            owRt.sizeDelta = new Vector2(56f, 24f);
+            Image owBg = ownedObj.AddComponent<Image>();
+            owBg.color = new Color(0.46f, 0.94f, 0.78f, 0.96f);
+            owBg.raycastTarget = false;
+            TextMeshProUGUI owTxt = CreateTMP("OwnedLabel", ownedObj.transform, font, "보유", 14f, FontStyles.Normal, deepSlateText, TextAlignmentOptions.Center);
+            StretchFull(owTxt.rectTransform);
+            ownedObj.SetActive(false);
+
+            // 상품명 (Non-Bold + 진한 외곽선)
+            TextMeshProUGUI nameTmp = CreateReadableNormalTMP(
+                "NameText", cardObj.transform, font, "", 20f,
+                new Color(0.95f, 0.97f, 1f, 1f), TextAlignmentOptions.Center, darkOutlineColor);
+            RectTransform nRt = nameTmp.rectTransform;
+            nRt.anchorMin = new Vector2(0f, 0f);
+            nRt.anchorMax = new Vector2(1f, 0f);
+            nRt.pivot = new Vector2(0.5f, 0f);
+            nRt.offsetMin = new Vector2(8f, 42f);
+            nRt.offsetMax = new Vector2(-8f, 74f);
+
+            // 가격 배지 텍스트 (Non-Bold + 진한 외곽선)
+            TextMeshProUGUI priceTmp = CreateReadableNormalTMP(
+                "PriceText", cardObj.transform, font, "", 17f,
+                new Color(1.00f, 0.88f, 0.44f, 1f), TextAlignmentOptions.Center, darkOutlineColor);
+            RectTransform pRt = priceTmp.rectTransform;
+            pRt.anchorMin = new Vector2(0f, 0f);
+            pRt.anchorMax = new Vector2(1f, 0f);
+            pRt.pivot = new Vector2(0.5f, 0f);
+            pRt.offsetMin = new Vector2(8f, 12f);
+            pRt.offsetMax = new Vector2(-8f, 40f);
+
+            SerializedProperty elem = cardsProp.GetArrayElementAtIndex(i);
+            elem.FindPropertyRelative("root").objectReferenceValue = cardObj;
+            elem.FindPropertyRelative("button").objectReferenceValue = cardBtn;
+            elem.FindPropertyRelative("cardBg").objectReferenceValue = cardBg;
+            elem.FindPropertyRelative("accentBar").objectReferenceValue = accentImg;
+            elem.FindPropertyRelative("iconOrSwatch").objectReferenceValue = icImg;
+            elem.FindPropertyRelative("selectedFrame").objectReferenceValue = frameImg;
+            elem.FindPropertyRelative("nameText").objectReferenceValue = nameTmp;
+            elem.FindPropertyRelative("priceText").objectReferenceValue = priceTmp;
+            elem.FindPropertyRelative("ownedBadge").objectReferenceValue = ownedObj;
+        }
+
+        // ===== 2) 우측 상품 상세 · 2단계 구매 확인 · 바로 장착 패널 =====
+        GameObject rightPanel = CreateUIObject("RightShopDetailPanel", root.transform);
+        RectTransform rpRt = rightPanel.GetComponent<RectTransform>();
+        rpRt.anchorMin = new Vector2(1f, 0.5f);
+        rpRt.anchorMax = new Vector2(1f, 0.5f);
+        rpRt.pivot = new Vector2(1f, 0.5f);
+        rpRt.anchoredPosition = new Vector2(-28f, -18f);
+        rpRt.sizeDelta = new Vector2(476f, 754f);
+        Image rpImg = rightPanel.AddComponent<Image>();
+        rpImg.color = new Color(0.06f, 0.10f, 0.19f, 0.93f);
+
+        // 우상단 [X] 닫기 버튼
+        Button closeBtn = CreateIconSquareButton("CloseButton", rightPanel.transform, "pink", LoadSprite(SpriteIconClose), new Vector2(58f, 58f));
+        RectTransform clsRt = closeBtn.GetComponent<RectTransform>();
+        clsRt.anchorMin = new Vector2(1f, 1f);
+        clsRt.anchorMax = new Vector2(1f, 1f);
+        clsRt.pivot = new Vector2(1f, 1f);
+        clsRt.anchoredPosition = new Vector2(-18f, -16f);
+
+        TextMeshProUGUI detailName = CreateReadableNormalTMP(
+            "DetailNameText", rightPanel.transform, font, "아스트랄 메이지", 31f,
+            new Color(0.96f, 0.98f, 1f, 1f), TextAlignmentOptions.MidlineLeft, darkOutlineColor);
+        RectTransform dnRt = detailName.rectTransform;
+        dnRt.anchorMin = new Vector2(0f, 1f);
+        dnRt.anchorMax = new Vector2(1f, 1f);
+        dnRt.pivot = new Vector2(0f, 1f);
+        dnRt.offsetMin = new Vector2(26f, -66f);
+        dnRt.offsetMax = new Vector2(-88f, -16f);
+
+        TextMeshProUGUI detailCategory = CreateReadableNormalTMP(
+            "DetailCategoryText", rightPanel.transform, font, "영웅 캐릭터  |  에너지 화력형", 18f,
+            new Color(0.62f, 0.90f, 1f, 1f), TextAlignmentOptions.MidlineLeft, darkOutlineColor);
+        RectTransform dcRt = detailCategory.rectTransform;
+        dcRt.anchorMin = new Vector2(0f, 1f);
+        dcRt.anchorMax = new Vector2(1f, 1f);
+        dcRt.pivot = new Vector2(0f, 1f);
+        dcRt.offsetMin = new Vector2(26f, -96f);
+        dcRt.offsetMax = new Vector2(-24f, -66f);
+
+        // 상품 설명 및 가격 정보 박스
+        GameObject infoBox = CreateUIObject("ShopDetailInfoBox", rightPanel.transform);
+        RectTransform ibRt = infoBox.GetComponent<RectTransform>();
+        ibRt.anchorMin = new Vector2(0f, 1f);
+        ibRt.anchorMax = new Vector2(1f, 1f);
+        ibRt.pivot = new Vector2(0.5f, 1f);
+        ibRt.offsetMin = new Vector2(24f, -330f);
+        ibRt.offsetMax = new Vector2(-24f, -112f);
+        Image ibImg = infoBox.AddComponent<Image>();
+        ibImg.color = new Color(0.10f, 0.15f, 0.26f, 0.92f);
+        ibImg.raycastTarget = false;
+
+        TextMeshProUGUI detailDesc = CreateReadableNormalTMP(
+            "DetailDescText", infoBox.transform, font, "", 19f,
+            new Color(0.92f, 0.95f, 0.99f, 1f), TextAlignmentOptions.TopLeft, darkOutlineColor);
+        detailDesc.textWrappingMode = TextWrappingModes.Normal;
+        RectTransform ddRt = detailDesc.rectTransform;
+        ddRt.anchorMin = new Vector2(0f, 1f);
+        ddRt.anchorMax = new Vector2(1f, 1f);
+        ddRt.pivot = new Vector2(0f, 1f);
+        ddRt.offsetMin = new Vector2(18f, -142f);
+        ddRt.offsetMax = new Vector2(-18f, -18f);
+
+        TextMeshProUGUI detailPrice = CreateReadableNormalTMP(
+            "DetailPriceText", infoBox.transform, font, "가격: 300 코인", 21f,
+            new Color(1.00f, 0.88f, 0.44f, 1f), TextAlignmentOptions.MidlineLeft, darkOutlineColor);
+        RectTransform dpRt = detailPrice.rectTransform;
+        dpRt.anchorMin = new Vector2(0f, 0f);
+        dpRt.anchorMax = new Vector2(1f, 0f);
+        dpRt.pivot = new Vector2(0f, 0f);
+        dpRt.offsetMin = new Vector2(18f, 16f);
+        dpRt.offsetMax = new Vector2(-18f, 62f);
+
+        // 인라인 2단계 구매 확인 바 (기본 비활성)
+        GameObject confirmBar = CreateUIObject("ConfirmBarRoot", rightPanel.transform);
+        RectTransform cfRt = confirmBar.GetComponent<RectTransform>();
+        cfRt.anchorMin = new Vector2(0f, 0f);
+        cfRt.anchorMax = new Vector2(1f, 0f);
+        cfRt.pivot = new Vector2(0.5f, 0f);
+        cfRt.offsetMin = new Vector2(24f, 174f);
+        cfRt.offsetMax = new Vector2(-24f, 336f);
+        Image cfBg = confirmBar.AddComponent<Image>();
+        cfBg.color = new Color(0.11f, 0.19f, 0.34f, 0.96f);
+
+        TextMeshProUGUI confirmPrompt = CreateReadableNormalTMP(
+            "ConfirmPromptText", confirmBar.transform, font, "정말 구매하시겠습니까?", 19f,
+            new Color(0.96f, 0.98f, 1f, 1f), TextAlignmentOptions.Center, darkOutlineColor);
+        confirmPrompt.textWrappingMode = TextWrappingModes.Normal;
+        RectTransform cpRt = confirmPrompt.rectTransform;
+        cpRt.anchorMin = new Vector2(0f, 1f);
+        cpRt.anchorMax = new Vector2(1f, 1f);
+        cpRt.pivot = new Vector2(0.5f, 1f);
+        cpRt.offsetMin = new Vector2(16f, -66f);
+        cpRt.offsetMax = new Vector2(-16f, -14f);
+
+        // [구매 확정] 밝은 골드 버튼 + #1E293B Non-Bold 텍스트
+        GameObject confirmBuyObj = CreateUIObject("ConfirmBuyButton", confirmBar.transform);
+        RectTransform cbBtnRt = confirmBuyObj.GetComponent<RectTransform>();
+        cbBtnRt.anchorMin = new Vector2(0f, 0f);
+        cbBtnRt.anchorMax = new Vector2(0f, 0f);
+        cbBtnRt.pivot = new Vector2(0f, 0f);
+        cbBtnRt.anchoredPosition = new Vector2(18f, 18f);
+        cbBtnRt.sizeDelta = new Vector2(192f, 64f);
+        Image cbBtnImg = confirmBuyObj.AddComponent<Image>();
+        cbBtnImg.color = Color.white;
+        Button confirmBuyBtn = confirmBuyObj.AddComponent<Button>();
+        confirmBuyBtn.targetGraphic = cbBtnImg;
+        ApplyButtonSprites(confirmBuyBtn, "medium", "yellow");
+        TextMeshProUGUI confirmBuyLbl = CreateTMP("Label", confirmBuyObj.transform, font, "구매 확정", 22f, FontStyles.Normal, deepSlateText, TextAlignmentOptions.Center);
+        StretchFull(confirmBuyLbl.rectTransform);
+
+        // [취소] 핑크 버튼 + 진한 외곽선 Non-Bold 텍스트
+        GameObject cancelBuyObj = CreateUIObject("CancelBuyButton", confirmBar.transform);
+        RectTransform clBtnRt = cancelBuyObj.GetComponent<RectTransform>();
+        clBtnRt.anchorMin = new Vector2(1f, 0f);
+        clBtnRt.anchorMax = new Vector2(1f, 0f);
+        clBtnRt.pivot = new Vector2(1f, 0f);
+        clBtnRt.anchoredPosition = new Vector2(-18f, 18f);
+        clBtnRt.sizeDelta = new Vector2(192f, 64f);
+        Image clBtnImg = cancelBuyObj.AddComponent<Image>();
+        clBtnImg.color = Color.white;
+        Button cancelBuyBtn = cancelBuyObj.AddComponent<Button>();
+        cancelBuyBtn.targetGraphic = clBtnImg;
+        ApplyButtonSprites(cancelBuyBtn, "medium", "pink");
+        TextMeshProUGUI cancelBuyLbl = CreateReadableNormalTMP("Label", cancelBuyObj.transform, font, "취소", 22f, Color.white, TextAlignmentOptions.Center, darkOutlineColor);
+        StretchFull(cancelBuyLbl.rectTransform);
+        confirmBar.SetActive(false);
+
+        // 하단 피드백 안내 문구
+        TextMeshProUGUI actionStatus = CreateReadableNormalTMP(
+            "ActionStatusText", rightPanel.transform, font, "", 17f,
+            new Color(0.84f, 0.92f, 1f, 1f), TextAlignmentOptions.Center, darkOutlineColor);
+        actionStatus.textWrappingMode = TextWrappingModes.Normal;
+        RectTransform asRt = actionStatus.rectTransform;
+        asRt.anchorMin = new Vector2(0f, 0f);
+        asRt.anchorMax = new Vector2(1f, 0f);
+        asRt.pivot = new Vector2(0.5f, 0f);
+        asRt.offsetMin = new Vector2(20f, 110f);
+        asRt.offsetMax = new Vector2(-20f, 162f);
+
+        // 하단 대형 골드 주 액션 버튼 ([300 코인 구매] / [바로 장착하기], #1E293B Non-Bold 텍스트)
+        GameObject primaryObj = CreateUIObject("PrimaryActionButton", rightPanel.transform);
+        RectTransform prRt = primaryObj.GetComponent<RectTransform>();
+        prRt.anchorMin = new Vector2(0.5f, 0f);
+        prRt.anchorMax = new Vector2(0.5f, 0f);
+        prRt.pivot = new Vector2(0.5f, 0f);
+        prRt.anchoredPosition = new Vector2(0f, 22f);
+        prRt.sizeDelta = new Vector2(424f, 78f);
+        Image prBg = primaryObj.AddComponent<Image>();
+        prBg.color = Color.white;
+        Button primaryBtn = primaryObj.AddComponent<Button>();
+        primaryBtn.targetGraphic = prBg;
+        ApplyButtonSprites(primaryBtn, "large", "yellow-sparkle");
+
+        TextMeshProUGUI primaryLbl = CreateTMP("Label", primaryObj.transform, font, "구매하기", 26f, FontStyles.Normal, deepSlateText, TextAlignmentOptions.Center);
+        StretchFull(primaryLbl.rectTransform);
+
+        SetObjRef(so, "showcaseController", showcaseCtrl);
+        SetObjRef(so, "lobbyUIManager", lobbyMgr);
+        SetObjRef(so, "characterTabButton", charTabBtn);
+        SetObjRef(so, "characterTabBg", charTabBg);
+        SetObjRef(so, "characterTabLabel", charTabLbl);
+        SetObjRef(so, "skinTabButton", skinTabBtn);
+        SetObjRef(so, "skinTabBg", skinTabBg);
+        SetObjRef(so, "skinTabLabel", skinTabLbl);
+        SetObjRef(so, "balanceSummaryText", balanceTmp);
+        SetObjRef(so, "detailNameText", detailName);
+        SetObjRef(so, "detailCategoryText", detailCategory);
+        SetObjRef(so, "detailDescText", detailDesc);
+        SetObjRef(so, "detailPriceText", detailPrice);
+        SetObjRef(so, "actionStatusText", actionStatus);
+        SetObjRef(so, "primaryActionButton", primaryBtn);
+        SetObjRef(so, "primaryActionLabel", primaryLbl);
+        SetObjRef(so, "confirmBarRoot", confirmBar);
+        SetObjRef(so, "confirmPromptText", confirmPrompt);
+        SetObjRef(so, "confirmBuyButton", confirmBuyBtn);
+        SetObjRef(so, "cancelBuyButton", cancelBuyBtn);
+        SetObjRef(so, "closeButton", closeBtn);
+        so.ApplyModifiedPropertiesWithoutUndo();
+
+        root.SetActive(false);
+        return ctrl;
+    }
+
+    private static Button CreateShopTabButton(
+        string name, Transform parent, TMP_FontAsset font, Vector2 anchoredPos, Vector2 size,
+        string label, Color darkOutlineColor, out Image bgImg, out TextMeshProUGUI labelTmp)
+    {
+        GameObject obj = CreateUIObject(name, parent);
+        RectTransform rt = obj.GetComponent<RectTransform>();
+        rt.anchorMin = new Vector2(0.5f, 1f);
+        rt.anchorMax = new Vector2(0.5f, 1f);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = anchoredPos;
+        rt.sizeDelta = size;
+
+        bgImg = obj.AddComponent<Image>();
+        bgImg.color = new Color(0.13f, 0.19f, 0.32f, 0.94f);
+        Button btn = obj.AddComponent<Button>();
+        btn.targetGraphic = bgImg;
+
+        labelTmp = CreateReadableNormalTMP("Label", obj.transform, font, label, 21f, Color.white, TextAlignmentOptions.Center, darkOutlineColor);
+        StretchFull(labelTmp.rectTransform);
+        return btn;
     }
 
     private static SettingsPopupUI InstantiateOrReplaceSettingsPopup(Transform parent, GameObject settingsPrefab, bool showLeaveMatch)
