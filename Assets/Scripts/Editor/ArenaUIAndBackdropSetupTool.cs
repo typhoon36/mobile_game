@@ -240,6 +240,18 @@ public static class ArenaUIAndBackdropSetupTool
         Debug.Log("[ArenaSetup] BatchAttachSafeAreaToTitleSceneOnly 완료 (기존 배치 100% 보존, SafeAreaFitter 만 부착).");
     }
 
+    // [30단계 보호] TitleScene.unity 는 단 1줄도 건드리지 않고 LobbyScene.unity 만 게임 모드 선택 팝업(LobbyModeSelectUI) 및 개선된 매칭 오버레이로 갱신·저장합니다.
+    public static void BatchSetupLobbyStep30()
+    {
+        ConfigureSpaceSkyboxMaterial();
+        EnsureStarfieldMaterial();
+        GameObject prefab = EnsureSettingsPrefabLoaded();
+        SetupLobbySceneInternal(prefab);
+        AssetDatabase.SaveAssets();
+        AssetDatabase.Refresh();
+        Debug.Log("[ArenaSetup] BatchSetupLobbyStep30 완료 (TitleScene 무변경 보호, LobbyScene 만 저장됨).");
+    }
+
     // [29단계 보호] TitleScene.unity 는 단 1줄도 건드리지 않고 LobbyScene.unity 만 상점 UI(LobbyShopUI) 포함 전체 로비로 갱신·저장합니다.
     public static void BatchSetupLobbyStep29()
     {
@@ -1043,6 +1055,7 @@ public static class ArenaUIAndBackdropSetupTool
             DestroyChildIfExists(uiRoot, "LobbyProfilePopup");
             DestroyChildIfExists(uiRoot, "LobbyCharacterSelectUI");
             DestroyChildIfExists(uiRoot, "LobbyShopUI");
+            DestroyChildIfExists(uiRoot, "LobbyModeSelectUI");
 
             // ===== [상단 좌측] 클릭형 프로필 배지 (닉네임 + 트로피 + 전적/리더보드 팝업 오픈) =====
             GameObject badgeObj = CreateUIObject("ProfileBadgeButton", uiRoot);
@@ -1213,7 +1226,8 @@ public static class ArenaUIAndBackdropSetupTool
             miImg.preserveAspect = true;
             miImg.raycastTarget = false;
 
-            TextMeshProUGUI modeTagTmp = CreateTMP("ModeTag", modeObj.transform, font, "GAME MODE", 16f, FontStyles.Bold, new Color(0.50f, 0.90f, 1f, 0.95f), TextAlignmentOptions.MidlineLeft);
+            Color bannerDarkOutline = new Color(0.043f, 0.071f, 0.133f, 0.96f); // #0B1222
+            TextMeshProUGUI modeTagTmp = CreateReadableNormalTMP("ModeTag", modeObj.transform, font, "GAME MODE  ·  변경 ▸", 16f, new Color(0.50f, 0.90f, 1f, 0.98f), TextAlignmentOptions.MidlineLeft, bannerDarkOutline);
             RectTransform mtTagRt = modeTagTmp.rectTransform;
             mtTagRt.anchorMin = new Vector2(0f, 1f);
             mtTagRt.anchorMax = new Vector2(1f, 1f);
@@ -1221,7 +1235,7 @@ public static class ArenaUIAndBackdropSetupTool
             mtTagRt.offsetMin = new Vector2(108f, -34f);
             mtTagRt.offsetMax = new Vector2(-18f, -12f);
 
-            TextMeshProUGUI modeTitleTmp = CreateTMP("ModeTitleText", modeObj.transform, font, "솔로 배틀로얄", 28f, FontStyles.Bold, Color.white, TextAlignmentOptions.MidlineLeft);
+            TextMeshProUGUI modeTitleTmp = CreateReadableNormalTMP("ModeTitleText", modeObj.transform, font, "솔로 배틀로얄", 28f, Color.white, TextAlignmentOptions.MidlineLeft, bannerDarkOutline);
             RectTransform mtTitleRt = modeTitleTmp.rectTransform;
             mtTitleRt.anchorMin = new Vector2(0f, 0.5f);
             mtTitleRt.anchorMax = new Vector2(1f, 0.5f);
@@ -1229,7 +1243,7 @@ public static class ArenaUIAndBackdropSetupTool
             mtTitleRt.offsetMin = new Vector2(108f, -14f);
             mtTitleRt.offsetMax = new Vector2(-18f, 24f);
 
-            TextMeshProUGUI modeSubTmp = CreateTMP("ModeSubtitleText", modeObj.transform, font, "6인 개인전 · 아레나 워든 보스전", 18f, FontStyles.Normal, new Color(0.76f, 0.88f, 1f, 0.92f), TextAlignmentOptions.MidlineLeft);
+            TextMeshProUGUI modeSubTmp = CreateReadableNormalTMP("ModeSubtitleText", modeObj.transform, font, "6인 경쟁전 · 3분 30초 · 아레나 워든", 18f, new Color(0.84f, 0.92f, 1f, 0.96f), TextAlignmentOptions.MidlineLeft, bannerDarkOutline);
             RectTransform mtSubRt = modeSubTmp.rectTransform;
             mtSubRt.anchorMin = new Vector2(0f, 0f);
             mtSubRt.anchorMax = new Vector2(1f, 0f);
@@ -1320,7 +1334,11 @@ public static class ArenaUIAndBackdropSetupTool
                 csSo.ApplyModifiedPropertiesWithoutUndo();
             }
 
-            // 매칭 오버레이의 [매칭 취소] 버튼 4-State 스프라이트 완성 및 최상단 정렬
+            // ===== [30단계 게임 모드 3종 선택 팝업 (배틀로얄 · 봇 연습전 · 스피드 듀얼)] =====
+            LobbyModeSelectUI modeSelectUI = BuildLobbyModeSelectUI(uiRoot, font, lobbyMgr);
+
+            // 매칭 오버레이의 [모드명] 추가 · 가독성 개선(Non-Bold + #0B1222 외곽선) · [매칭 취소] 버튼 완성 및 최상단 정렬
+            TextMeshProUGUI overlayModeTmp = null;
             Transform overlayTf = uiRoot.Find("MatchingOverlay");
             if (overlayTf != null)
             {
@@ -1329,10 +1347,45 @@ public static class ArenaUIAndBackdropSetupTool
                 {
                     ApplySprite(overlayImg, LoadSprite(SpritePauseContainer), 2.5f, new Color(0.92f, 0.95f, 1f, 0.96f));
                 }
+
+                // 기존 오버레이 내 텍스트들을 모두 Non-Bold + 진한 외곽선(#0B1222)으로 통일해 가독성을 확보합니다.
+                TextMeshProUGUI[] existingOverlayTexts = overlayTf.GetComponentsInChildren<TextMeshProUGUI>(true);
+                for (int i = 0; i < existingOverlayTexts.Length; i++)
+                {
+                    TextMeshProUGUI t = existingOverlayTexts[i];
+                    if (t == null) continue;
+                    if (font != null) t.font = font;
+                    t.fontStyle = FontStyles.Normal;
+                    Outline ol = t.GetComponent<Outline>();
+                    if (ol == null) ol = t.gameObject.AddComponent<Outline>();
+                    ol.effectColor = bannerDarkOutline;
+                    ol.effectDistance = new Vector2(1.4f, -1.4f);
+                    ol.enabled = true;
+                }
+
+                // 선택 모드명 배지(OverlayModeText) 생성 또는 갱신
+                Transform oldModeTitle = overlayTf.Find("OverlayModeText");
+                if (oldModeTitle != null) Object.DestroyImmediate(oldModeTitle.gameObject);
+                overlayModeTmp = CreateReadableNormalTMP(
+                    "OverlayModeText", overlayTf, font, "솔로 배틀로얄", 34f,
+                    new Color(0.45f, 0.92f, 1.00f, 1f), TextAlignmentOptions.Center, bannerDarkOutline);
+                RectTransform omRt = overlayModeTmp.rectTransform;
+                omRt.anchorMin = new Vector2(0.5f, 0.5f);
+                omRt.anchorMax = new Vector2(0.5f, 0.5f);
+                omRt.pivot = new Vector2(0.5f, 0.5f);
+                omRt.anchoredPosition = new Vector2(0f, 152f);
+                omRt.sizeDelta = new Vector2(680f, 52f);
+
                 Button cancelBtn = FindChildComponent<Button>(overlayTf, "CancelButton");
                 if (cancelBtn != null)
                 {
                     ApplyButtonSprites(cancelBtn, "medium", "pink");
+                    TextMeshProUGUI cancelLbl = cancelBtn.GetComponentInChildren<TextMeshProUGUI>(true);
+                    if (cancelLbl != null)
+                    {
+                        cancelLbl.fontStyle = FontStyles.Normal;
+                        cancelLbl.color = Color.white;
+                    }
                 }
                 overlayTf.SetAsLastSibling();
             }
@@ -1352,6 +1405,8 @@ public static class ArenaUIAndBackdropSetupTool
                 SetObjRef(so, "profilePopup", profilePopup);
                 SetObjRef(so, "characterSelectUI", characterSelectUI);
                 SetObjRef(so, "shopUI", shopUI);
+                SetObjRef(so, "modeSelectUI", modeSelectUI);
+                SetObjRef(so, "overlayModeText", overlayModeTmp);
                 SetObjRef(so, "characterButton", characterBtn);
                 SetObjRef(so, "shopButton", shopBtn);
                 SetObjRef(so, "modeSelectButton", modeBtn);
@@ -3472,6 +3527,234 @@ public static class ArenaUIAndBackdropSetupTool
         labelTmp = CreateReadableNormalTMP("Label", obj.transform, font, label, 21f, Color.white, TextAlignmentOptions.Center, darkOutlineColor);
         StretchFull(labelTmp.rectTransform);
         return btn;
+    }
+
+    // =========================================================================
+    // [30단계] 게임 모드 3종 선택 팝업 (LobbyModeSelectUI) 자동 구축
+    // 가독성 기준: 모든 텍스트 Bold 해제(Normal), 밝은 선택 카드·버튼은 #1E293B, 어두운 패널 위 밝은 글자는 #0B1222 외곽선
+    // =========================================================================
+    private static LobbyModeSelectUI BuildLobbyModeSelectUI(Transform parent, TMP_FontAsset font, LobbyUIManager lobbyMgr)
+    {
+        Color darkOutlineColor = new Color(0.043f, 0.071f, 0.133f, 0.96f); // #0B1222
+        Color deepSlateText = new Color(0.118f, 0.161f, 0.231f, 1f);       // #1E293B
+
+        GameObject root = CreateUIObject("LobbyModeSelectUI", parent);
+        StretchFull(root.GetComponent<RectTransform>());
+        LobbyModeSelectUI ctrl = root.AddComponent<LobbyModeSelectUI>();
+
+        // 1. 반투명 어두운 배경 (바깥 탭 시 닫기)
+        GameObject backdrop = CreateUIObject("Backdrop", root.transform);
+        StretchFull(backdrop.GetComponent<RectTransform>());
+        Image backdropImg = backdrop.AddComponent<Image>();
+        backdropImg.color = new Color(0.02f, 0.04f, 0.10f, 0.76f);
+        Button backdropBtn = backdrop.AddComponent<Button>();
+        backdropBtn.targetGraphic = backdropImg;
+        backdropBtn.transition = Selectable.Transition.None;
+
+        // 2. 중앙 모달 프레임 (1260 x 690)
+        GameObject modal = CreateUIObject("ModeSelectModal", root.transform);
+        SetCenterRect(modal.GetComponent<RectTransform>(), new Vector2(0f, 6f), new Vector2(1260f, 690f));
+        Image modalImg = modal.AddComponent<Image>();
+        modalImg.color = new Color(0.055f, 0.090f, 0.176f, 0.97f);
+
+        // 상단 헤더 타이틀 + 부제목 + 닫기 [X] 버튼
+        TextMeshProUGUI headerTitle = CreateReadableNormalTMP(
+            "HeaderTitle", modal.transform, font, "게임 모드 선택", 34f,
+            new Color(0.96f, 0.98f, 1f, 1f), TextAlignmentOptions.MidlineLeft, darkOutlineColor);
+        SetTopStretchRect(headerTitle.rectTransform, 36f, 120f, -22f, 48f);
+
+        TextMeshProUGUI headerSub = CreateReadableNormalTMP(
+            "HeaderSubtitle", modal.transform, font, "원하는 모드를 선택하세요. 배틀로얄과 스피드 듀얼은 대기 초과 시 AI 봇이 자동 충원됩니다.", 18f,
+            new Color(0.72f, 0.84f, 0.98f, 1f), TextAlignmentOptions.MidlineLeft, darkOutlineColor);
+        SetTopStretchRect(headerSub.rectTransform, 36f, 120f, -72f, 30f);
+
+        Button closeBtn = CreateIconSquareButton("CloseButton", modal.transform, "pink", LoadSprite(SpriteIconClose), new Vector2(60f, 60f));
+        RectTransform cbRt = closeBtn.GetComponent<RectTransform>();
+        cbRt.anchorMin = new Vector2(1f, 1f);
+        cbRt.anchorMax = new Vector2(1f, 1f);
+        cbRt.pivot = new Vector2(1f, 1f);
+        cbRt.anchoredPosition = new Vector2(-24f, -22f);
+
+        CreateDivider("HeaderDivider", modal.transform, -112f, 1188f);
+
+        // 3. 가로 3종 모드 카드 (배틀로얄 / 봇 연습전 / 스피드 듀얼)
+        Sprite[] modeIcons =
+        {
+            LoadSprite(SpriteIconBattle),
+            LoadSprite(SpriteIconAstronaut),
+            LoadSprite(SpriteIconRocket)
+        };
+
+        SerializedObject so = new SerializedObject(ctrl);
+        SerializedProperty cardsProp = so.FindProperty("modeCards");
+        cardsProp.arraySize = 3;
+
+        const float cardW = 376f;
+        const float cardH = 408f;
+        const float cardGap = 28f;
+        float startX = -(cardW + cardGap);
+
+        for (int i = 0; i < 3; i++)
+        {
+            GameObject cardObj = CreateUIObject("ModeCard_" + i, modal.transform);
+            RectTransform cRt = cardObj.GetComponent<RectTransform>();
+            cRt.anchorMin = new Vector2(0.5f, 0.5f);
+            cRt.anchorMax = new Vector2(0.5f, 0.5f);
+            cRt.pivot = new Vector2(0.5f, 0.5f);
+            cRt.anchoredPosition = new Vector2(startX + i * (cardW + cardGap), 16f);
+            cRt.sizeDelta = new Vector2(cardW, cardH);
+
+            Image cardBg = cardObj.AddComponent<Image>();
+            cardBg.color = new Color(0.09f, 0.14f, 0.24f, 0.96f);
+            Button cardBtn = cardObj.AddComponent<Button>();
+            cardBtn.targetGraphic = cardBg;
+
+            // 선택 강조 테두리(상·하·좌·우 대신 상단 강조 리본 + 선택 배지)
+            GameObject frameObj = CreateUIObject("SelectedFrame", cardObj.transform);
+            RectTransform fRt = frameObj.GetComponent<RectTransform>();
+            fRt.anchorMin = new Vector2(0f, 0f);
+            fRt.anchorMax = new Vector2(1f, 0f);
+            fRt.pivot = new Vector2(0.5f, 0f);
+            fRt.offsetMin = Vector2.zero;
+            fRt.offsetMax = new Vector2(0f, 8f);
+            Image frameImg = frameObj.AddComponent<Image>();
+            frameImg.color = new Color(0.18f, 0.62f, 0.92f, 1f);
+            frameImg.raycastTarget = false;
+            frameObj.SetActive(false);
+
+            // 상단 모드 포인트 바
+            GameObject accentObj = CreateUIObject("AccentBar", cardObj.transform);
+            RectTransform accRt = accentObj.GetComponent<RectTransform>();
+            accRt.anchorMin = new Vector2(0f, 1f);
+            accRt.anchorMax = new Vector2(1f, 1f);
+            accRt.pivot = new Vector2(0.5f, 1f);
+            accRt.offsetMin = new Vector2(0f, -12f);
+            accRt.offsetMax = Vector2.zero;
+            Image accentImg = accentObj.AddComponent<Image>();
+            accentImg.color = GameModeCatalog.AllModes[i].AccentColor;
+            accentImg.raycastTarget = false;
+
+            // 우상단 [선택됨] 배지 (밝은 민트 배경 + #1E293B Non-Bold 텍스트)
+            GameObject selTag = CreateUIObject("SelectedTag", cardObj.transform);
+            RectTransform stRt = selTag.GetComponent<RectTransform>();
+            stRt.anchorMin = new Vector2(1f, 1f);
+            stRt.anchorMax = new Vector2(1f, 1f);
+            stRt.pivot = new Vector2(1f, 1f);
+            stRt.anchoredPosition = new Vector2(-14f, -22f);
+            stRt.sizeDelta = new Vector2(88f, 30f);
+            Image selTagBg = selTag.AddComponent<Image>();
+            selTagBg.color = new Color(0.42f, 0.94f, 0.78f, 0.98f);
+            selTagBg.raycastTarget = false;
+            TextMeshProUGUI selTagTmp = CreateTMP("SelectedTagText", selTag.transform, font, "선택됨", 16f, FontStyles.Normal, deepSlateText, TextAlignmentOptions.Center);
+            StretchFull(selTagTmp.rectTransform);
+            selTag.SetActive(false);
+
+            // 상단 중앙 아이콘
+            GameObject iconObj = CreateUIObject("ModeIcon", cardObj.transform);
+            RectTransform icRt = iconObj.GetComponent<RectTransform>();
+            icRt.anchorMin = new Vector2(0.5f, 1f);
+            icRt.anchorMax = new Vector2(0.5f, 1f);
+            icRt.pivot = new Vector2(0.5f, 1f);
+            icRt.anchoredPosition = new Vector2(0f, -34f);
+            icRt.sizeDelta = new Vector2(78f, 78f);
+            Image iconImg = iconObj.AddComponent<Image>();
+            ApplySprite(iconImg, modeIcons[i], 1f, GameModeCatalog.AllModes[i].AccentColor);
+            iconImg.preserveAspect = true;
+            iconImg.raycastTarget = false;
+
+            // 모드 이름 (Non-Bold)
+            TextMeshProUGUI titleTmp = CreateReadableNormalTMP(
+                "TitleText", cardObj.transform, font, GameModeCatalog.AllModes[i].DisplayName, 30f,
+                new Color(0.96f, 0.98f, 1f, 1f), TextAlignmentOptions.Center, darkOutlineColor);
+            SetTopStretchRect(titleTmp.rectTransform, 18f, 18f, -122f, 42f);
+
+            // 인원 배지 필
+            GameObject playersPill = CreateUIObject("PlayersBadge", cardObj.transform);
+            RectTransform ppRt = playersPill.GetComponent<RectTransform>();
+            ppRt.anchorMin = new Vector2(0.5f, 1f);
+            ppRt.anchorMax = new Vector2(0.5f, 1f);
+            ppRt.pivot = new Vector2(0.5f, 1f);
+            ppRt.anchoredPosition = new Vector2(0f, -172f);
+            ppRt.sizeDelta = new Vector2(210f, 36f);
+            Image ppBg = playersPill.AddComponent<Image>();
+            ppBg.color = new Color(0.14f, 0.22f, 0.36f, 0.96f);
+            ppBg.raycastTarget = false;
+            TextMeshProUGUI ppTmp = CreateReadableNormalTMP(
+                "PlayersBadgeText", playersPill.transform, font, GameModeCatalog.AllModes[i].PlayersBadge, 18f,
+                Color.white, TextAlignmentOptions.Center, darkOutlineColor);
+            StretchFull(ppTmp.rectTransform);
+
+            // 규칙 설명 (Non-Bold, 2~3줄 자동 줄바꿈)
+            TextMeshProUGUI ruleTmp = CreateReadableNormalTMP(
+                "RuleText", cardObj.transform, font, GameModeCatalog.AllModes[i].RuleSummary, 18f,
+                new Color(0.82f, 0.89f, 0.98f, 1f), TextAlignmentOptions.Center, darkOutlineColor);
+            ruleTmp.textWrappingMode = TextWrappingModes.Normal;
+            SetTopStretchRect(ruleTmp.rectTransform, 22f, 22f, -224f, 96f);
+
+            // 하단 보상 배지 텍스트 (Non-Bold)
+            TextMeshProUGUI rewardTmp = CreateReadableNormalTMP(
+                "RewardText", cardObj.transform, font, GameModeCatalog.AllModes[i].RewardBadge, 19f,
+                new Color(1.00f, 0.88f, 0.44f, 1f), TextAlignmentOptions.Center, darkOutlineColor);
+            RectTransform rwRt = rewardTmp.rectTransform;
+            rwRt.anchorMin = new Vector2(0f, 0f);
+            rwRt.anchorMax = new Vector2(1f, 0f);
+            rwRt.pivot = new Vector2(0.5f, 0f);
+            rwRt.offsetMin = new Vector2(16f, 22f);
+            rwRt.offsetMax = new Vector2(-16f, 62f);
+
+            SerializedProperty elem = cardsProp.GetArrayElementAtIndex(i);
+            elem.FindPropertyRelative("root").objectReferenceValue = cardObj;
+            elem.FindPropertyRelative("button").objectReferenceValue = cardBtn;
+            elem.FindPropertyRelative("backgroundImage").objectReferenceValue = cardBg;
+            elem.FindPropertyRelative("selectedFrame").objectReferenceValue = frameObj;
+            elem.FindPropertyRelative("accentBar").objectReferenceValue = accentImg;
+            elem.FindPropertyRelative("iconImage").objectReferenceValue = iconImg;
+            elem.FindPropertyRelative("titleText").objectReferenceValue = titleTmp;
+            elem.FindPropertyRelative("playersBadgeBg").objectReferenceValue = ppBg;
+            elem.FindPropertyRelative("playersBadgeText").objectReferenceValue = ppTmp;
+            elem.FindPropertyRelative("ruleText").objectReferenceValue = ruleTmp;
+            elem.FindPropertyRelative("rewardText").objectReferenceValue = rewardTmp;
+            elem.FindPropertyRelative("selectedTagObj").objectReferenceValue = selTag;
+            elem.FindPropertyRelative("selectedTagText").objectReferenceValue = selTagTmp;
+        }
+
+        // 4. 하단 선택 요약 + 밝은 확정 버튼 (#1E293B Non-Bold 텍스트)
+        TextMeshProUGUI summaryTmp = CreateReadableNormalTMP(
+            "DetailSummaryText", modal.transform, font, "솔로 배틀로얄  ·  코인 100% · 트로피 100%", 20f,
+            new Color(0.84f, 0.92f, 1f, 1f), TextAlignmentOptions.MidlineLeft, darkOutlineColor);
+        RectTransform sumRt = summaryTmp.rectTransform;
+        sumRt.anchorMin = new Vector2(0f, 0f);
+        sumRt.anchorMax = new Vector2(1f, 0f);
+        sumRt.pivot = new Vector2(0f, 0f);
+        sumRt.offsetMin = new Vector2(36f, 34f);
+        sumRt.offsetMax = new Vector2(-340f, 88f);
+
+        GameObject confirmObj = CreateUIObject("ConfirmModeButton", modal.transform);
+        RectTransform cfRt = confirmObj.GetComponent<RectTransform>();
+        cfRt.anchorMin = new Vector2(1f, 0f);
+        cfRt.anchorMax = new Vector2(1f, 0f);
+        cfRt.pivot = new Vector2(1f, 0f);
+        cfRt.anchoredPosition = new Vector2(-36f, 26f);
+        cfRt.sizeDelta = new Vector2(284f, 68f);
+        Image cfImg = confirmObj.AddComponent<Image>();
+        cfImg.color = new Color(0.98f, 0.82f, 0.28f, 1f);
+        Button confirmBtn = confirmObj.AddComponent<Button>();
+        confirmBtn.targetGraphic = cfImg;
+        TextMeshProUGUI confirmLbl = CreateTMP("ConfirmLabel", confirmObj.transform, font, "배틀로얄 선택 완료", 24f, FontStyles.Normal, deepSlateText, TextAlignmentOptions.Center);
+        StretchFull(confirmLbl.rectTransform);
+
+        SetObjRef(so, "panelRoot", root);
+        SetObjRef(so, "backdropCloseButton", backdropBtn);
+        SetObjRef(so, "closeButton", closeBtn);
+        SetObjRef(so, "confirmButton", confirmBtn);
+        SetObjRef(so, "confirmButtonLabel", confirmLbl);
+        SetObjRef(so, "detailSummaryText", summaryTmp);
+        SetObjRef(so, "lobbyUIManager", lobbyMgr);
+        so.ApplyModifiedPropertiesWithoutUndo();
+        EditorUtility.SetDirty(ctrl);
+
+        root.SetActive(false);
+        return ctrl;
     }
 
     private static SettingsPopupUI InstantiateOrReplaceSettingsPopup(Transform parent, GameObject settingsPrefab, bool showLeaveMatch)

@@ -249,9 +249,10 @@ public class BattleHUDManager : MonoBehaviour
         if (phaseText != null) phaseText.text = PhaseName(nm.CurrentPhase); // 페이즈 이름입니다.
         if (timeText != null)                                              // 시간 글자가 있다면
         {
-            float remain = Mathf.Max(0f, matchDurationSeconds - nm.CurrentMatchTime); // 남은 시간(초)입니다.
+            float duration = nm.CurrentMatchDurationSeconds > 0f ? nm.CurrentMatchDurationSeconds : matchDurationSeconds;
+            float remain = Mathf.Max(0f, duration - nm.CurrentMatchTime);  // 모드별 남은 시간(초)입니다.
             int total = Mathf.CeilToInt(remain);                           // 올림해서 정수 초로 만듭니다.
-            timeText.text = (total / 60).ToString("00") + ":" + (total % 60).ToString("00"); // 03:30 형식입니다.
+            timeText.text = (total / 60).ToString("00") + ":" + (total % 60).ToString("00"); // 03:30 / 01:30 형식입니다.
         }
 
         if (deathBanner != null)                                           // 사망 배너가 있다면
@@ -283,7 +284,7 @@ public class BattleHUDManager : MonoBehaviour
         if (spectateTargetText != null && targetId != shownSpectateId)     // 글자가 있고 대상이 바뀌었을 때만
         {
             shownSpectateId = targetId;                                    // 표시한 번호를 기억합니다.
-            spectateTargetText.text = targetId != 0 ? "관전 중: 플레이어 " + targetId : "관전할 대상이 없습니다"; // 글자를 만듭니다.
+            spectateTargetText.text = targetId != 0 ? "관전 중: " + GameModeCatalog.FormatPlayerLabel(targetId) : "관전할 대상이 없습니다"; // 글자를 만듭니다.
         }
         bool canSwitch = nm.SpectateCandidateCount > 1;                    // 관전할 사람이 2명 이상이어야 전환이 의미 있습니다.
         if (spectatePrevButton != null && spectatePrevButton.interactable != canSwitch) spectatePrevButton.interactable = canSwitch; // 이전 버튼 상태입니다.
@@ -490,7 +491,7 @@ public class BattleHUDManager : MonoBehaviour
             {
                 bool mine = nm != null && r.PlayerId == nm.MyPlayerId;       // 내 줄인지 확인합니다.
                 if (mine) myRankEntry = r;
-                string who = "플레이어 " + r.PlayerId + (mine ? " (나)" : ""); // 이름 칸 글자입니다.
+                string who = GameModeCatalog.FormatPlayerLabel(r.PlayerId) + (mine ? " (나)" : ""); // 이름 칸 글자입니다. (음수 ID 는 BOT #N)
                 int sec = Mathf.FloorToInt(r.SurviveTime);                  // 생존 시간(정수 초)입니다.
                 string time = (sec / 60).ToString("00") + ":" + (sec % 60).ToString("00"); // 생존 시간 mm:ss 입니다.
                 CreateRankRow(r.Rank + "위", who, time, r.Kills.ToString(), false, mine); // 순위 줄을 만듭니다.

@@ -2165,9 +2165,10 @@ public class ArenaManager : MonoBehaviour
         otherInterps[playerId] = interp;
         otherVisuals[playerId] = AttachVisual(obj, true, false, false, 0f);
         WorldHealthBar bar = CreateWorldBar(obj.transform, cfg.playerHealthBarOffset, cfg.playerBarWidth, cfg.enemyBarColor);
-        bar.SetName("플레이어 " + playerId);
+        string displayLabel = GameModeCatalog.FormatPlayerLabel(playerId);
+        bar.SetName(displayLabel);
         otherBars[playerId] = bar;
-        Debug.Log("[상대 입장] 플레이어 " + playerId + " 캐릭터를 생성했습니다. 위치 = " + pos);
+        Debug.Log("[상대 입장] " + displayLabel + " 캐릭터를 생성했습니다. 위치 = " + pos);
         if (owner != null) owner.NotifyOtherPlayerEntered(playerId);
         return obj;
     }
