@@ -1,5 +1,6 @@
 // ===== 이 스크립트가 가져다 쓸 도구(라이브러리) 목록입니다 =====
 using System;                       // Action 이벤트 도구입니다.
+using GameProtocol;                 // [30단계] GameMode 열거형 도구입니다.
 using TMPro;                        // TextMeshPro (TextMeshProUGUI) 도구입니다.
 using UnityEngine;                  // 유니티의 기본 도구입니다.
 using UnityEngine.UI;               // Button 도구입니다.
@@ -31,6 +32,7 @@ public class LobbyUIManager : MonoBehaviour
     [SerializeField] private LobbyProfilePopupUI profilePopup;        // 최근 10경기 전적 & 트로피 TOP 10 2탭 팝업입니다.
     [SerializeField] private LobbyCharacterSelectUI characterSelectUI;// [28단계] 캐릭터 & 스킨 선택 창입니다.
     [SerializeField] private LobbyShopUI shopUI;                      // [29단계] 상점 UI 입니다.
+    [SerializeField] private LobbyModeSelectUI modeSelectUI;          // [30단계] 게임 모드 3종 선택 팝업입니다.
     [SerializeField] private Button characterButton;                  // 좌측 사이드 도크 [캐릭터] 버튼입니다. (28단계 연결용)
     [SerializeField] private Button shopButton;                       // 좌측 사이드 도크 [상점] 버튼입니다. (29단계 연결용)
     [SerializeField] private Button modeSelectButton;                 // 우하단 [모드 선택] 배너 카드 버튼입니다.
@@ -41,8 +43,9 @@ public class LobbyUIManager : MonoBehaviour
 
     [Header("매칭 중 오버레이 (평소에는 꺼 두세요)")]
     [SerializeField] private GameObject matchingOverlay;              // 매칭 중에 화면을 덮는 패널입니다.
+    [SerializeField] private TextMeshProUGUI overlayModeText;         // [30단계] 선택한 게임 모드명 표시 글자입니다.
     [SerializeField] private TextMeshProUGUI overlayStatusText;       // "서버에 연결 중..." 같은 진행 안내 글자입니다.
-    [SerializeField] private TextMeshProUGUI playerCountText;         // 대기 인원 글자입니다. (N / 6)
+    [SerializeField] private TextMeshProUGUI playerCountText;         // 대기 인원 글자입니다. (N / 6 또는 N / 2)
     [SerializeField] private TextMeshProUGUI elapsedText;             // 매칭 경과 시간 글자입니다. (00:00)
     [SerializeField] private Button cancelButton;                     // [매칭 취소] 버튼입니다.
 
@@ -70,8 +73,10 @@ public class LobbyUIManager : MonoBehaviour
     private int cachedStatusMode = -1; // 0: no NM, 1: logging in, 2: error, 3: ready
     private string cachedStatusError;
 
-    private int cachedOverlayMode = -1; // 0: starting, 1: full, 2: >=2, 3: <2
+    private int cachedOverlayMode = -1; // 0: starting, 1: full, 2: >=2, 3: waiting
     private int cachedLobbyCount = int.MinValue;
+    private int cachedLobbyMaxPlayers = -1;
+    private int cachedOverlayGameMode = -1;
     private int cachedElapsedSec = -1;
 
     private float toastHideTime = -1f;
@@ -104,6 +109,10 @@ public class LobbyUIManager : MonoBehaviour
         {
             shopUI.Close();
         }
+        if (modeSelectUI != null)
+        {
+            modeSelectUI.Close();
+        }
         if (settingsPopup != null)
         {
             settingsPopup.SetShowLeaveMatchButton(false);
@@ -119,7 +128,11 @@ public class LobbyUIManager : MonoBehaviour
         }
     }
 
-    private void OnEnable() { EnsureProfileSubscribed(); }
+    private void OnEnable()
+    {
+        EnsureProfileSubscribed();
+        RefreshSelectedModeBanner();
+    }
     private void OnDisable() { UnsubscribeProfile(); }
     private void OnDestroy() { UnsubscribeProfile(); }
 
@@ -132,7 +145,9 @@ public class LobbyUIManager : MonoBehaviour
             UnsubscribeProfile();
             subscribedNm = nm;
             subscribedNm.OnProfileUpdated += HandleProfileUpdated;
+            subscribedNm.OnGameModeChanged += HandleGameModeChanged;
             profileDisplayed = false;
+            RefreshSelectedModeBanner();
         }
         if (!profileDisplayed && nm.IsLoggedIn)
         {
@@ -146,8 +161,24 @@ public class LobbyUIManager : MonoBehaviour
         if (subscribedNm != null)
         {
             subscribedNm.OnProfileUpdated -= HandleProfileUpdated;
+            subscribedNm.OnGameModeChanged -= HandleGameModeChanged;
             subscribedNm = null;
         }
+    }
+
+    private void HandleGameModeChanged(GameMode mode)
+    {
+        RefreshSelectedModeBanner();
+    }
+
+    // [30단계] 우측 하단 [모드 선택] 배너의 제목과 부제목을 현재 선택된 게임 모드에 맞게 갱신합니다.
+    public void RefreshSelectedModeBanner()
+    {
+        NetworkManager nm = NetworkManager.Instance;
+        GameMode activeMode = nm != null ? nm.SelectedGameMode : GameMode.BattleRoyale;
+        GameModeDef def = GameModeCatalog.Find(activeMode);
+        SetText(modeTitleText, def.BannerTitle);
+        SetText(modeSubtitleText, def.ShortSubtitle);
     }
 
     private void HandleProfileUpdated(PlayerProfileData profile)
@@ -179,7 +210,11 @@ public class LobbyUIManager : MonoBehaviour
         // PC 테스트 편의: ESC 키로 열린 팝업 우선 닫기 → 사운드 설정 토글
         if (IsEscapePressedThisFrame())
         {
-            if (shopUI != null && shopUI.IsOpen)
+            if (modeSelectUI != null && modeSelectUI.IsOpen)
+            {
+                modeSelectUI.Close();
+            }
+            else if (shopUI != null && shopUI.IsOpen)
             {
                 shopUI.Close();
             }
@@ -201,7 +236,8 @@ public class LobbyUIManager : MonoBehaviour
         EnsureProfileSubscribed();
 
         // 팝업이나 매칭 오버레이가 열려 있으면 중앙 3D 캐릭터 드래그 회전을 잠시 차단합니다.
-        bool blockRotator = (profilePopup != null && profilePopup.IsOpen)
+        bool blockRotator = (modeSelectUI != null && modeSelectUI.IsOpen)
+            || (profilePopup != null && profilePopup.IsOpen)
             || (settingsPopup != null && settingsPopup.gameObject.activeSelf)
             || (nm != null && nm.IsMatchmaking);
         if (characterRotator != null && blockRotator != lastRotatorBlocked)
@@ -245,7 +281,10 @@ public class LobbyUIManager : MonoBehaviour
                 matchmakingStartTime = Time.unscaledTime;
                 cachedOverlayMode = -1;
                 cachedLobbyCount = int.MinValue;
+                cachedLobbyMaxPlayers = -1;
+                cachedOverlayGameMode = -1;
                 cachedElapsedSec = -1;
+                if (modeSelectUI != null && modeSelectUI.IsOpen) modeSelectUI.Close();
                 if (profilePopup != null && profilePopup.IsOpen) profilePopup.Close();
                 if (characterSelectUI != null && characterSelectUI.IsOpen) characterSelectUI.Close();
                 if (shopUI != null && shopUI.IsOpen) shopUI.Close();
@@ -285,35 +324,55 @@ public class LobbyUIManager : MonoBehaviour
             }
         }
 
-        // 매칭 오버레이 갱신 (인원·단계·경과 초가 실제로 바뀔 때만 문자열 갱신 → 평소 GC 0)
+        // 매칭 오버레이 갱신 (모드·인원·정원·경과 초가 실제로 바뀔 때만 갱신 → 평소 GC 0)
         if (mm)
         {
+            GameMode activeMode = nm.SelectedGameMode;
+            GameModeDef modeDef = GameModeCatalog.Find(activeMode);
+            int maxP = nm.LobbyMaxPlayers;
+
+            if ((int)activeMode != cachedOverlayGameMode)
+            {
+                cachedOverlayGameMode = (int)activeMode;
+                if (overlayModeText != null)
+                {
+                    overlayModeText.fontStyle = FontStyles.Normal;
+                    overlayModeText.text = modeDef.BannerTitle;
+                }
+            }
+
             if (nm.IsMatchStarting)
             {
-                if (cachedOverlayMode != 0)
+                if (cachedOverlayMode != 0 || maxP != cachedLobbyMaxPlayers)
                 {
                     cachedOverlayMode = 0;
                     cachedLobbyCount = -1;
-                    SetText(overlayStatusText, "서버에 연결 중...");
-                    SetText(playerCountText, "- / " + NetworkManager.MaxRoomPlayers);
+                    cachedLobbyMaxPlayers = maxP;
+                    SetText(overlayStatusText, activeMode == GameMode.BotPractice ? "AI 봇 연습방 생성 중..." : "매칭 서버에 연결 중...");
+                    if (playerCountText != null) playerCountText.SetText("- / {0}", maxP);
                 }
             }
             else
             {
                 int n = nm.LobbyPlayerCount;
-                if (n != cachedLobbyCount)
+                if (n != cachedLobbyCount || maxP != cachedLobbyMaxPlayers)
                 {
                     cachedLobbyCount = n;
-                    SetText(playerCountText, (n > 0 ? n.ToString() : "-") + " / " + NetworkManager.MaxRoomPlayers);
+                    cachedLobbyMaxPlayers = maxP;
+                    if (playerCountText != null)
+                    {
+                        if (n > 0) playerCountText.SetText("{0} / {1}", n, maxP);
+                        else playerCountText.SetText("- / {0}", maxP);
+                    }
                 }
 
-                int mode = n >= NetworkManager.MaxRoomPlayers ? 1 : (n >= 2 ? 2 : 3);
-                if (mode != cachedOverlayMode)
+                int stateCode = n >= maxP ? 1 : (n >= 2 ? 2 : 3);
+                if (stateCode != cachedOverlayMode)
                 {
-                    cachedOverlayMode = mode;
-                    if (mode == 1) SetText(overlayStatusText, "인원이 모두 모였습니다. 곧 시작합니다!");
-                    else if (mode == 2) SetText(overlayStatusText, "곧 시작합니다. (2명 이상 모이면 약 10초 뒤 시작)");
-                    else SetText(overlayStatusText, "다른 플레이어를 기다리는 중... (2명 이상 필요)");
+                    cachedOverlayMode = stateCode;
+                    if (stateCode == 1) SetText(overlayStatusText, "인원이 모두 모였습니다. 곧 출격합니다!");
+                    else if (stateCode == 2) SetText(overlayStatusText, activeMode == GameMode.SpeedDuel ? "상대 매칭 완료! 곧 결투를 시작합니다." : "곧 시작합니다. (추가 인원 대기 중)");
+                    else SetText(overlayStatusText, modeDef.WaitingHint);
                 }
             }
 
@@ -345,6 +404,7 @@ public class LobbyUIManager : MonoBehaviour
 
     private void OnSettingsClicked()
     {
+        if (modeSelectUI != null && modeSelectUI.IsOpen) modeSelectUI.Close();
         if (profilePopup != null && profilePopup.IsOpen) profilePopup.Close();
         if (characterSelectUI != null && characterSelectUI.IsOpen) characterSelectUI.Close();
         if (shopUI != null && shopUI.IsOpen) shopUI.Close();
@@ -358,6 +418,7 @@ public class LobbyUIManager : MonoBehaviour
             ShowToast("전적·리더보드 팝업이 연결되지 않았습니다.");
             return;
         }
+        if (modeSelectUI != null && modeSelectUI.IsOpen) modeSelectUI.Close();
         if (characterSelectUI != null && characterSelectUI.IsOpen) characterSelectUI.Close();
         if (shopUI != null && shopUI.IsOpen) shopUI.Close();
         if (settingsPopup != null) settingsPopup.Close();
@@ -367,6 +428,7 @@ public class LobbyUIManager : MonoBehaviour
     private void OnLeaderboardClicked()
     {
         if (profilePopup == null) return;
+        if (modeSelectUI != null && modeSelectUI.IsOpen) modeSelectUI.Close();
         if (characterSelectUI != null && characterSelectUI.IsOpen) characterSelectUI.Close();
         if (shopUI != null && shopUI.IsOpen) shopUI.Close();
         if (settingsPopup != null) settingsPopup.Close();
@@ -382,6 +444,7 @@ public class LobbyUIManager : MonoBehaviour
         }
         if (characterSelectUI != null)
         {
+            if (modeSelectUI != null && modeSelectUI.IsOpen) modeSelectUI.Close();
             if (profilePopup != null && profilePopup.IsOpen) profilePopup.Close();
             if (shopUI != null && shopUI.IsOpen) shopUI.Close();
             if (settingsPopup != null) settingsPopup.Close();
@@ -401,6 +464,7 @@ public class LobbyUIManager : MonoBehaviour
         }
         if (shopUI != null)
         {
+            if (modeSelectUI != null && modeSelectUI.IsOpen) modeSelectUI.Close();
             if (profilePopup != null && profilePopup.IsOpen) profilePopup.Close();
             if (characterSelectUI != null && characterSelectUI.IsOpen) characterSelectUI.Close();
             if (settingsPopup != null) settingsPopup.Close();
@@ -415,6 +479,7 @@ public class LobbyUIManager : MonoBehaviour
     public void OpenShopForItem(string itemId)
     {
         if (shopUI == null) return;
+        if (modeSelectUI != null && modeSelectUI.IsOpen) modeSelectUI.Close();
         if (profilePopup != null && profilePopup.IsOpen) profilePopup.Close();
         if (characterSelectUI != null && characterSelectUI.IsOpen) characterSelectUI.Close();
         if (settingsPopup != null) settingsPopup.Close();
@@ -423,7 +488,19 @@ public class LobbyUIManager : MonoBehaviour
 
     private void OnModeSelectClicked()
     {
-        ShowToast("현재 모드: 솔로 배틀로얄 (6인 개인전 · 아레나 워든 보스전)");
+        if (modeSelectUI != null)
+        {
+            if (profilePopup != null && profilePopup.IsOpen) profilePopup.Close();
+            if (characterSelectUI != null && characterSelectUI.IsOpen) characterSelectUI.Close();
+            if (shopUI != null && shopUI.IsOpen) shopUI.Close();
+            if (settingsPopup != null) settingsPopup.Close();
+            if (modeSelectUI.IsOpen) modeSelectUI.Close();
+            else modeSelectUI.Open();
+            return;
+        }
+        NetworkManager nm = NetworkManager.Instance;
+        GameModeDef def = GameModeCatalog.Find(nm != null ? nm.SelectedGameMode : GameMode.BattleRoyale);
+        ShowToast("현재 모드: " + def.BannerTitle + " (" + def.ShortSubtitle + ")");
     }
 
     // 하단 중앙 안내 토스트를 일정 시간 표시합니다.

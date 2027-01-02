@@ -180,7 +180,28 @@ public class NetworkManager : MonoBehaviour
     }
     public string Nickname { get; private set; } = "";
     private const string NicknamePrefsKey = "player_nickname";
+    private const string SelectedGameModePrefsKey = "selected_game_mode";
     private const int MaxNicknameLength = 12;
+
+    // ===== [30단계] 선택 게임 모드 및 현재 방 규칙 메타데이터 =====
+    public GameMode SelectedGameMode { get; private set; } = GameMode.BattleRoyale;
+    public GameMode ActiveRoomGameMode { get; private set; } = GameMode.BattleRoyale;
+    public int LobbyMaxPlayers { get { return lobbyMaxPlayers > 0 ? lobbyMaxPlayers : GameModeCatalog.Find(SelectedGameMode).MaxPlayers; } }
+    public float CurrentMatchDurationSeconds { get { return GameModeCatalog.Find(ActiveRoomGameMode).DurationSeconds; } }
+
+    public void SetSelectedGameMode(GameMode mode)
+    {
+        GameModeDef def = GameModeCatalog.Find(mode);
+        SelectedGameMode = def.Mode;
+        PlayerPrefs.SetString(SelectedGameModePrefsKey, def.QueryKey);
+        PlayerPrefs.Save();
+        if (!IsMatchmaking && !arenaReady)
+        {
+            ActiveRoomGameMode = def.Mode;
+            lobbyMaxPlayers = def.MaxPlayers;
+        }
+        OnGameModeChanged?.Invoke(SelectedGameMode);
+    }
 
     public void SetNickname(string value)
     {
@@ -259,6 +280,7 @@ public class NetworkManager : MonoBehaviour
     public event Action<MatchRewardResult> OnMatchRewardSettled; // [25단계] DB 보상 정산 완료 시 결과 UI 갱신용 이벤트입니다.
     public event Action<float, bool> OnMyDamaged; // [22단계] (피해량, 자기장 밖 여부) 를 HUD 경고 비네트에 알립니다.
     public event Action<PlayerProfileData> OnProfileUpdated; // [24단계] 로그인/재화 갱신 시 유저 프로필 변경을 UI 에 알립니다.
+    public event Action<GameMode> OnGameModeChanged; // [30단계] 로비에서 선택 게임 모드가 변경되었음을 UI 에 알립니다.
 
     // ===== 입력 기록(큐) 한 칸의 양식 =====
     private sealed class InputRecord
@@ -294,6 +316,7 @@ public class NetworkManager : MonoBehaviour
     private volatile bool matchCancelRequested = false;
     private bool isWaitingInLobby = false;
     private int lobbyPlayerCount = 0;
+    private int lobbyMaxPlayers = MaxRoomPlayers;
     private string lastMatchError = "";
     private readonly List<byte[]> pendingMessages = new List<byte[]>();
     private const int maxPendingMessages = 256;
@@ -357,6 +380,10 @@ public class NetworkManager : MonoBehaviour
         DontDestroyOnLoad(gameObject);
         SceneManager.sceneLoaded += OnSceneLoaded;
         Nickname = PlayerPrefs.GetString(NicknamePrefsKey, "");
+        GameModeDef savedMode = GameModeCatalog.FindByQueryKey(PlayerPrefs.GetString(SelectedGameModePrefsKey, "battle_royale"));
+        SelectedGameMode = savedMode.Mode;
+        ActiveRoomGameMode = savedMode.Mode;
+        lobbyMaxPlayers = savedMode.MaxPlayers;
         currentSafeBoundX = mapLimitX;
         currentSafeBoundZ = mapLimitZ;
 
@@ -606,6 +633,9 @@ public class NetworkManager : MonoBehaviour
     {
         if (!IsLoggedIn) { Debug.LogWarning("[매치 시작] 아직 로그인되지 않았습니다."); return; }
         if (matchStarting || IsConnected || isReconnecting || isWaitingInLobby) return;
+        GameModeDef modeDef = GameModeCatalog.Find(SelectedGameMode);
+        ActiveRoomGameMode = modeDef.Mode;
+        lobbyMaxPlayers = modeDef.MaxPlayers;
         isIntentionalDisconnect = false; matchCancelRequested = false; pendingLoadGameScene = false;
         lobbyPlayerCount = 0; lastMatchError = "";
         wantConnection = true; matchStarting = true;
@@ -1185,20 +1215,32 @@ public class NetworkManager : MonoBehaviour
         WebSocket oldSocket = websocket; websocket = null;
         if (oldSocket != null) CloseQuietly(oldSocket);
         socketClosedFlag = false; authFailed = false;
+
+        GameMode targetMode = SelectedGameMode;
+        GameModeDef modeDef = GameModeCatalog.Find(targetMode);
+        string sep = wsUrl.Contains("?") ? "&" : "?";
+        string connectUrl = wsUrl + sep + "mode=" + UnityWebRequest.EscapeURL(modeDef.QueryKey);
+
         WebSocket socket;
 #if UNITY_WEBGL && !UNITY_EDITOR
-        socket = new WebSocket(wsUrl + "?token=" + UnityWebRequest.EscapeURL(sessionToken));
+        socket = new WebSocket(connectUrl + "&token=" + UnityWebRequest.EscapeURL(sessionToken));
 #else
         Dictionary<string, string> headers = new Dictionary<string, string>();
         headers["Authorization"] = "Bearer " + sessionToken;
-        socket = new WebSocket(wsUrl, headers);
+        socket = new WebSocket(connectUrl, headers);
 #endif
         websocket = socket;
         socket.OnOpen += () =>
         {
             if (socket != websocket) { CloseQuietly(socket); return; }
-            Debug.Log("[WebSocket] 서버 인증 통과 및 실시간 연결 성공!");
+            Debug.Log("[WebSocket] 서버 인증 통과 및 실시간 연결 성공! (모드: " + modeDef.DisplayName + ")");
             connectionJustOpened = true;
+            // 프로토콜 일관성을 위해 접속 직후 JoinQueueReq 도 함께 전송합니다. (같은 모드면 서버가 멱등 처리)
+            ClientMessage joinMsg = new ClientMessage
+            {
+                JoinQueue = new JoinQueueReq { GameMode = targetMode }
+            };
+            SendBytes(joinMsg.ToByteArray());
             OnConnected?.Invoke();
         };
         socket.OnError += (errorMsg) =>
@@ -1292,7 +1334,7 @@ public class NetworkManager : MonoBehaviour
         if (!Application.isPlaying || isReturningToLobby) return; // 로비 복귀 정리 도중 유입된 잔여 패킷을 차단합니다.
         if (!arenaReady)
         {
-            if (isWaitingInLobby)
+            if (isWaitingInLobby || matchStarting)
             {
                 try
                 {
@@ -1300,7 +1342,13 @@ public class NetworkManager : MonoBehaviour
                     if (peek.PayloadCase == ServerMessage.PayloadOneofCase.Snapshot)
                     {
                         lobbyPlayerCount = peek.Snapshot.Players.Count;
-                        if (peek.Snapshot.Phase >= 1) pendingLoadGameScene = true;
+                        if (peek.Snapshot.MaxPlayers > 0) lobbyMaxPlayers = peek.Snapshot.MaxPlayers;
+                        ActiveRoomGameMode = peek.Snapshot.GameMode;
+                        if (peek.Snapshot.Phase >= 1)
+                        {
+                            pendingLoadGameScene = true;
+                            if (pendingMessages.Count < maxPendingMessages) pendingMessages.Add(bytes);
+                        }
                         return;
                     }
                 }
@@ -1360,7 +1408,7 @@ public class NetworkManager : MonoBehaviour
         Debug.Log("[매치 종료] 매치ID=" + end.MatchId + " 우승자=" + end.WinnerId);
         foreach (RankEntry r in end.Rankings)
         {
-            Debug.Log("  " + r.Rank + "위  플레이어 " + r.PlayerId + "  생존 " + r.SurviveTime.ToString("F1")
+            Debug.Log("  " + r.Rank + "위  " + GameModeCatalog.FormatPlayerLabel(r.PlayerId) + "  생존 " + r.SurviveTime.ToString("F1")
                 + "초  킬 " + r.Kills + "  코인 +" + r.CoinsDelta + "  트로피 " + (r.TrophiesDelta >= 0 ? "+" : "") + r.TrophiesDelta);
         }
         OnMatchEnded?.Invoke(end);
@@ -1402,6 +1450,8 @@ public class NetworkManager : MonoBehaviour
         lastSnapshotTime = Time.time;
         phase = snapshot.Phase;
         matchTime = snapshot.MatchTime;
+        ActiveRoomGameMode = snapshot.GameMode;
+        if (snapshot.MaxPlayers > 0) lobbyMaxPlayers = snapshot.MaxPlayers;
         AudioManager.Phase(phase);
 
         arena.BeginSnapshot(snapshot.ServerTick);
